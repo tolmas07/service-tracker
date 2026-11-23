@@ -2,7 +2,11 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format, startOfMonth, endOfMonth, addMonths, subMonths, differenceInCalendarDays } from 'date-fns';
 import { ru } from 'date-fns/locale';
-import { Printer, Calendar, Download, Search, ChevronLeft, ChevronRight, Building2, TrendingUp, TrendingDown, Award, AlertCircle } from 'lucide-react';
+import { Printer, Calendar, Download, Search, ChevronLeft, ChevronRight, Building2, TrendingUp, TrendingDown, Award, AlertCircle, Users } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
+import { useAuthStore } from '../../stores/authStore';
+import { useManagerStore } from '../../stores/managerStore';
 import { usePoints } from '../../hooks/usePoints';
 import { usePrintReport } from '../../hooks/usePrintStats';
 
@@ -17,7 +21,20 @@ export function PrintReportPage() {
   const [ratingTab, setRatingTab] = useState<'best' | 'worst'>('best');
   const [exporting, setExporting] = useState(false);
 
+  const { user } = useAuthStore();
+  const isManager = user?.role === 'manager';
+  const { selectedWorker, setSelectedWorker } = useManagerStore();
   const { data: points = [] } = usePoints();
+
+  const { data: workers = [] } = useQuery({
+    queryKey: ['workers'],
+    enabled: isManager,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from('profiles').select('id, full_name').eq('role', 'worker').order('full_name');
+      return (data || []) as { id: string; full_name: string }[];
+    },
+  });
 
   const { fromIso, toIso, periodDays, periodLabel } = useMemo(() => {
     if (mode === 'all') {
@@ -61,8 +78,12 @@ export function PrintReportPage() {
   const stats = useMemo(() => {
     const perPoint = new Map<string, { count: number; lastPrintedAt: string }>();
     const activeDays = new Set<string>();
+    const restrictToScopedPoints = !isManager || selectedWorker !== 'all';
 
+    let total = 0;
     for (const r of rows) {
+      if (restrictToScopedPoints && !pointsById.has(r.point_id)) continue;
+      total++;
       const existing = perPoint.get(r.point_id);
       if (!existing) {
         perPoint.set(r.point_id, { count: 1, lastPrintedAt: r.printed_at });
@@ -74,8 +95,6 @@ export function PrintReportPage() {
       }
       activeDays.add(r.printed_at.slice(0, 10));
     }
-
-    const total = rows.length;
     const list = Array.from(perPoint.entries())
       .map(([pointId, info]) => {
         const pt = pointsById.get(pointId);
@@ -122,7 +141,7 @@ export function PrintReportPage() {
       top10Best,
       top10Worst,
     };
-  }, [rows, pointsById, points, periodDays]);
+  }, [rows, pointsById, points, periodDays, isManager, selectedWorker]);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -192,6 +211,23 @@ export function PrintReportPage() {
 
         {/* Filter Card */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3.5 space-y-3">
+          {isManager && workers.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Users size={15} className="text-blue-600 shrink-0" />
+              <select
+                value={selectedWorker}
+                onChange={(e) => setSelectedWorker(e.target.value)}
+                className="flex-1 min-w-0 px-3 py-2 border border-gray-200 rounded-xl text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Все специалисты ({workers.length})</option>
+                {workers.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {([
               { id: 'month', label: 'За месяц' },

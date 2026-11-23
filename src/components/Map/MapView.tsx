@@ -5,9 +5,12 @@ import { usePoints, useCreatePoint, useUpdatePointStatus, useUpdatePoint, useDel
 import { usePrintSummary30d, useLastVisitsByPoint, getVisitAgeInfo } from '../../hooks/usePrintStats';
 import { loadHomeBase } from '../../lib/tripExcelExport';
 import { useAuthStore } from '../../stores/authStore';
+import { useManagerStore } from '../../stores/managerStore';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
 import type { Point, PointStatus } from '../../types';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Locate, Pencil, Trash2, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer } from 'lucide-react';
+import { Plus, X, Locate, Pencil, Trash2, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer, Users } from 'lucide-react';
 
 // Fix Leaflet default icon
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -114,7 +117,7 @@ function UserPositionMarker({ onPosition }: { onPosition: (pos: [number, number]
   return <Marker position={pos} icon={userIcon} />;
 }
 
-type MapFilter = 'all' | 'not_working' | 'overdue';
+type MapFilter = 'all' | 'not_working' | 'overdue' | 'low_supplies';
 
 export function MapView() {
   const { data: points = [] } = usePoints();
@@ -125,8 +128,20 @@ export function MapView() {
   const updatePoint = useUpdatePoint();
   const deletePoint = useDeletePoint();
   const { user } = useAuthStore();
+  const { selectedWorker, setSelectedWorker } = useManagerStore();
   const navigate = useNavigate();
   const isWorker = user?.role === 'worker';
+  const isManager = user?.role === 'manager';
+
+  const { data: workers = [] } = useQuery({
+    queryKey: ['workers'],
+    enabled: isManager,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from('profiles').select('id, full_name').eq('role', 'worker').order('full_name');
+      return (data || []) as { id: string; full_name: string }[];
+    },
+  });
 
   const [showForm, setShowForm] = useState(false);
   const [editingPoint, setEditingPoint] = useState<Point | null>(null);
@@ -150,18 +165,27 @@ export function MapView() {
     let notWorking = 0;
     let unknown = 0;
     let overdue = 0;
+    let lowSupplies = 0;
     for (const p of points) {
       if (p.status === 'working') working++;
       else if (p.status === 'not_working') notWorking++;
       else unknown++;
       if (getVisitAgeInfo(lastVisits[p.id]).isOverdue) overdue++;
+      if ((p.ribbon_level != null && p.ribbon_level <= 20) || (p.film_level != null && p.film_level <= 20)) {
+        lowSupplies++;
+      }
     }
-    return { working, notWorking, unknown, overdue };
+    return { working, notWorking, unknown, overdue, lowSupplies };
   }, [points, lastVisits]);
 
   const visiblePoints = useMemo(() => {
     if (filter === 'not_working') return points.filter((p) => p.status === 'not_working');
     if (filter === 'overdue') return points.filter((p) => getVisitAgeInfo(lastVisits[p.id]).isOverdue);
+    if (filter === 'low_supplies') {
+      return points.filter(
+        (p) => (p.ribbon_level != null && p.ribbon_level <= 20) || (p.film_level != null && p.film_level <= 20)
+      );
+    }
     return points;
   }, [points, filter, lastVisits]);
 
@@ -620,7 +644,26 @@ export function MapView() {
       </MapContainer>
 
       {/* Legend + Quick Filters (z-[500] so open Leaflet popups z-700 float cleanly above it) */}
-      <div className="absolute top-4 left-4 bg-white/95 backdrop-blur rounded-xl shadow-lg p-3 text-xs z-[500] border border-gray-100 min-w-[165px]">
+      <div className="absolute top-4 left-4 bg-white/95 backdrop-blur rounded-xl shadow-lg p-3 text-xs z-[500] border border-gray-100 min-w-[175px] max-w-[220px]">
+        {isManager && workers.length > 0 && (
+          <div className="mb-2 pb-2 border-b border-gray-100">
+            <div className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 mb-1">
+              <Users size={11} className="text-blue-600" /> Специалист
+            </div>
+            <select
+              value={selectedWorker}
+              onChange={(e) => setSelectedWorker(e.target.value)}
+              className="w-full px-2 py-1 text-[11px] font-medium border border-gray-200 rounded-lg bg-white outline-none focus:border-blue-500"
+            >
+              <option value="all">Все ({workers.length})</option>
+              {workers.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.full_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="font-semibold text-gray-700 mb-2">Статус точек</div>
         <div className="space-y-1">
           <button
@@ -651,6 +694,18 @@ export function MapView() {
             <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-200"></span><span>&gt;60 дн.</span></div>
             <strong className="text-amber-600">{counts.overdue}</strong>
           </button>
+          {counts.lowSupplies > 0 && (
+            <button
+              onClick={() => setFilter(filter === 'low_supplies' ? 'all' : 'low_supplies')}
+              className={`w-full flex items-center justify-between gap-3 px-1.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                filter === 'low_supplies' ? 'bg-orange-50 text-orange-800 font-semibold' : 'hover:bg-gray-50 text-gray-600'
+              }`}
+              title="Точки с остатком краски или плёнки ≤ 20%"
+            >
+              <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span><span>Ленты ≤20%</span></div>
+              <strong className="text-orange-600">{counts.lowSupplies}</strong>
+            </button>
+          )}
         </div>
         <div className="mt-2 pt-1.5 border-t border-gray-100 text-gray-500 flex justify-between px-1">
           <span>Всего:</span>
