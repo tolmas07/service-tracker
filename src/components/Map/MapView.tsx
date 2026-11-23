@@ -434,7 +434,14 @@ export function MapView() {
                       <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-100 text-[11px] space-y-1.5">
                         <div className="flex items-center justify-between font-medium text-gray-700">
                           <div className="flex flex-col">
-                            <span>Принтер {point.printer_model ? point.printer_model.split('[')[0].trim() : 'XID8300'}</span>
+                            <span className="flex items-center gap-1.5 flex-wrap">
+                              <span>Принтер {point.printer_model ? point.printer_model.split('[')[0].trim() : 'XID8300'}</span>
+                              {point.app_version && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-semibold leading-none">
+                                  v{point.app_version}
+                                </span>
+                              )}
+                            </span>
                             {point.printer_model && point.printer_model.includes('[') && (
                               <span className={`text-[10px] font-semibold ${
                                 point.printer_model.includes('Готов') ? 'text-emerald-600' :

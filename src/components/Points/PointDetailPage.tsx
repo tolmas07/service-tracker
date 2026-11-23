@@ -204,8 +204,13 @@ export function PointDetailPage() {
             {(point.ribbon_level != null || point.film_level != null || point.last_seen) && (
               <div className="mt-3 p-3 bg-gray-50 rounded-xl border border-gray-200/80 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-800">
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex flex-wrap items-center gap-1.5">
                     🖨 Принтер {point.printer_model ? point.printer_model.split('[')[0].trim() : 'XID8300'}
+                    {point.app_version && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                        v{point.app_version}
+                      </span>
+                    )}
                     {point.printer_model && point.printer_model.includes('[') && (
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
                         point.printer_model.includes('Готов') ? 'bg-emerald-100 text-emerald-800' :

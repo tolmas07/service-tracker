@@ -27,6 +27,7 @@ export interface Point {
   last_seen?: string | null;
   printer_model?: string | null;
   printer_status_text?: string | null;
+  app_version?: string | null;
 }
 
 export interface Trip {
