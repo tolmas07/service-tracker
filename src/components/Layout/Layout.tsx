@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { supabase } from '../../lib/supabase';
-import { Map, Route, ClipboardList, BarChart3, LogOut, Key, X, Printer } from 'lucide-react';
+import { Map, Route, ClipboardList, BarChart3, LogOut, Key, X, Printer, Droplets } from 'lucide-react';
 import { APP_VERSION } from '../../lib/constants';
 
 const workerLinks = [
   { to: '/', icon: Map, label: 'Карта' },
   { to: '/trip', icon: Route, label: 'Поездка' },
+  { to: '/supplies', icon: Droplets, label: 'Ленты' },
   { to: '/prints', icon: Printer, label: 'Печать' },
   { to: '/history', icon: ClipboardList, label: 'История' },
 ];
@@ -214,7 +215,7 @@ export function BottomNav() {
           <Link
             key={to}
             to={to}
-            className={`flex flex-col items-center text-[10px] px-3 py-1.5 rounded-lg transition-colors ${
+            className={`flex flex-col items-center text-[10px] px-2 py-1.5 rounded-lg transition-colors ${
               active ? 'text-blue-600' : 'text-gray-400'
             }`}
           >
