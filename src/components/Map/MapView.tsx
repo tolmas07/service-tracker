@@ -368,8 +368,8 @@ export function MapView() {
         <UserPositionMarker onPosition={handleUserPos} />
         <FlyTo position={flyTo} />
 
-        {/* Home Base glowing marker */}
-        {Number.isFinite(homeBase.lat) && Number.isFinite(homeBase.lng) && (
+        {/* Home Base glowing marker (visible only for worker accounts) */}
+        {isWorker && Number.isFinite(homeBase.lat) && Number.isFinite(homeBase.lng) && (
           <Marker position={[homeBase.lat, homeBase.lng]} icon={homeIcon} zIndexOffset={500}>
             <Popup maxWidth={250} minWidth={200}>
               <div className="p-1">
