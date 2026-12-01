@@ -16,6 +16,7 @@ const PointDetailPage = lazy(() => import('./components/Points/PointDetailPage')
 const ManagerDashboard = lazy(() => import('./components/Layout/ManagerDashboard').then((m) => ({ default: m.ManagerDashboard })));
 const ManagerVisitsPage = lazy(() => import('./components/Layout/ManagerVisitsPage').then((m) => ({ default: m.ManagerVisitsPage })));
 const TripsHubPage = lazy(() => import('./components/Tracker/TripsHubPage').then((m) => ({ default: m.TripsHubPage })));
+const ExpensesPage = lazy(() => import('./components/Tracker/ExpensesPage').then((m) => ({ default: m.ExpensesPage })));
 const PrintersHubPage = lazy(() => import('./components/Reports/PrintersHubPage').then((m) => ({ default: m.PrintersHubPage })));
 const PlanPage = lazy(() => import('./components/Plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 
@@ -136,6 +137,16 @@ function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <PrintersHubPage initialTab="prints" />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/expenses"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <ExpensesPage />
                 </AppLayout>
               </ProtectedRoute>
             }

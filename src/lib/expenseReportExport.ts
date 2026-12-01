@@ -1,4 +1,3 @@
-import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { format, parseISO } from 'date-fns';
 import { EXPENSE_CATEGORY_LABELS, getReceiptPublicUrl } from '../hooks/useExpenses';
@@ -56,6 +55,7 @@ export async function exportExpensesExcel(
   periodLabel: string,
   workerName: string
 ): Promise<void> {
+  const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Uzmulk Tracker';
   wb.created = new Date();

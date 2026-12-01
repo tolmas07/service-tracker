@@ -11,6 +11,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg}'],
+        globIgnores: ['**/vendor-exceljs-*.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/.*\.tile\.openstreetmap\.org/,
@@ -36,9 +37,6 @@ export default defineConfig({
           }
           if (id.includes('node_modules/exceljs')) {
             return 'vendor-exceljs';
-          }
-          if (id.includes('node_modules/xlsx')) {
-            return 'vendor-xlsx';
           }
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) {
             return 'vendor-react';

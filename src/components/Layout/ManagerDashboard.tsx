@@ -420,6 +420,12 @@ export function ManagerDashboard() {
               </option>
             ))}
           </select>
+          <Link
+            to="/expenses"
+            className="shrink-0 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold no-underline transition-colors"
+          >
+            Чеки
+          </Link>
         </div>
 
         {/* Quick Period Presets (hidden on Calendar tab which has its own month switcher) */}

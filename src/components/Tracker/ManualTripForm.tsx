@@ -382,7 +382,9 @@ export function ManualTripForm() {
   const [savedHotels, setSavedHotels] = useState<SavedHotel[]>(() => loadSavedHotels());
   const [startHotel, setStartHotel] = useState<SavedHotel | null>(null);
   const [endHotel, setEndHotel] = useState<SavedHotel | null>(null);
-  const [hotelPickerTarget, setHotelPickerTarget] = useState<'start' | 'end' | null>(null);
+  const [editStartHotel, setEditStartHotel] = useState<SavedHotel | null>(null);
+  const [editEndHotel, setEditEndHotel] = useState<SavedHotel | null>(null);
+  const [hotelPickerTarget, setHotelPickerTarget] = useState<'start' | 'end' | 'editStart' | 'editEnd' | null>(null);
   const [showPointPicker, setShowPointPicker] = useState(false);
   const [loadingVisits, setLoadingVisits] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -608,6 +610,8 @@ export function ManualTripForm() {
     setEditKm((trip.total_distance_m / 1000).toFixed(1));
     const d = trip.started_at ? new Date(trip.started_at) : new Date();
     setEditDate(format(d, 'yyyy-MM-dd'));
+    setEditStartHotel(trip.route_meta?.startHotel || null);
+    setEditEndHotel(trip.route_meta?.endHotel || null);
   };
 
   const saveEdit = async (trip: Trip) => {
@@ -620,17 +624,26 @@ export function ManualTripForm() {
       startedAt = `${editDate}T${existingTime}`;
     }
 
+    const nextRouteMeta = {
+      pointIds: trip.route_meta?.pointIds || [],
+      returnHome: editEndHotel ? false : (trip.route_meta?.returnHome ?? true),
+      startHotel: editStartHotel,
+      endHotel: editEndHotel,
+    };
+
     const { error } = await supabase
       .from('trips')
       .update({
         started_at: startedAt,
         total_distance_m: Math.round(km * 1000),
         compensation_uzs: Math.round(km * COST_PER_KM),
+        route_meta: nextRouteMeta,
       })
       .eq('id', trip.id);
 
     if (error) alert(`Ошибка: ${error.message}`);
     else {
+      saveTripRoute(trip.id, nextRouteMeta);
       setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ['trips'] });
     }
@@ -1176,6 +1189,29 @@ export function ManualTripForm() {
                                   />
                                 </div>
                               </div>
+                              {/* Edit Start/End Hotel */}
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setHotelPickerTarget('editStart')}
+                                  className="px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-[11px] font-semibold text-gray-700 hover:bg-indigo-50 flex items-center justify-center gap-1 truncate cursor-pointer"
+                                >
+                                  <Hotel size={12} className="text-indigo-500 shrink-0" />
+                                  <span className="truncate">
+                                    {editStartHotel ? `От: ${editStartHotel.name}` : 'Старт: Дом'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setHotelPickerTarget('editEnd')}
+                                  className="px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-[11px] font-semibold text-gray-700 hover:bg-indigo-50 flex items-center justify-center gap-1 truncate cursor-pointer"
+                                >
+                                  <Hotel size={12} className="text-indigo-500 shrink-0" />
+                                  <span className="truncate">
+                                    {editEndHotel ? `Ночь: ${editEndHotel.name}` : 'Финиш: Дом'}
+                                  </span>
+                                </button>
+                              </div>
                               <div className="flex gap-2">
                                 <button
                                   onClick={() => saveEdit(trip)}
@@ -1226,23 +1262,28 @@ export function ManualTripForm() {
       {/* Hotel Start/End Picker Modal */}
       {hotelPickerTarget && (
         <HotelPickerModal
-          title={hotelPickerTarget === 'start' ? 'Откуда выезд (Дом или Гостиница)' : 'Место ночёвки (Гостиница)'}
-          hotels={savedHotels}
-          onUseHome={
-            hotelPickerTarget === 'start'
-              ? () => {
-                  setStartHotel(null);
-                  setHotelPickerTarget(null);
-                }
-              : undefined
+          title={
+            hotelPickerTarget === 'start' || hotelPickerTarget === 'editStart'
+              ? 'Откуда выезд (Дом или Гостиница)'
+              : 'Место ночёвки (Гостиница)'
           }
+          hotels={savedHotels}
+          onUseHome={() => {
+            if (hotelPickerTarget === 'start') setStartHotel(null);
+            else if (hotelPickerTarget === 'editStart') setEditStartHotel(null);
+            else if (hotelPickerTarget === 'end') {
+              setEndHotel(null);
+              setReturnHome(true);
+            } else if (hotelPickerTarget === 'editEnd') setEditEndHotel(null);
+            setHotelPickerTarget(null);
+          }}
           onSelect={(h) => {
-            if (hotelPickerTarget === 'start') {
-              setStartHotel(h);
-            } else {
+            if (hotelPickerTarget === 'start') setStartHotel(h);
+            else if (hotelPickerTarget === 'editStart') setEditStartHotel(h);
+            else if (hotelPickerTarget === 'end') {
               setEndHotel(h);
               setReturnHome(false);
-            }
+            } else if (hotelPickerTarget === 'editEnd') setEditEndHotel(h);
             setHotelPickerTarget(null);
           }}
           onDeleteHotel={(id) => {
@@ -1254,12 +1295,12 @@ export function ManualTripForm() {
             const next = [h, ...savedHotels];
             setSavedHotels(next);
             saveSavedHotels(next);
-            if (hotelPickerTarget === 'start') {
-              setStartHotel(h);
-            } else {
+            if (hotelPickerTarget === 'start') setStartHotel(h);
+            else if (hotelPickerTarget === 'editStart') setEditStartHotel(h);
+            else if (hotelPickerTarget === 'end') {
               setEndHotel(h);
               setReturnHome(false);
-            }
+            } else if (hotelPickerTarget === 'editEnd') setEditEndHotel(h);
             setHotelPickerTarget(null);
           }}
           onClose={() => setHotelPickerTarget(null)}

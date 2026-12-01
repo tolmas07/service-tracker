@@ -66,7 +66,7 @@ export function PrintReportPage() {
   }, [mode, monthValue, fromDate, toDate]);
 
   const { data: reportData, isLoading } = usePrintReport(fromIso, toIso);
-  const rows = reportData?.rows ?? [];
+  const rows = useMemo(() => reportData?.rows ?? [], [reportData?.rows]);
   const tableMissing = reportData?.tableMissing ?? false;
 
   const pointsById = useMemo(() => {
@@ -161,27 +161,43 @@ export function PrintReportPage() {
     if (filteredList.length === 0) return;
     setExporting(true);
     try {
-      const XLSX = await import('xlsx');
-      const sheetRows = filteredList.map((item, idx) => ({
-        '№': idx + 1,
-        'Филиал / Точка': item.name,
-        'Адрес': item.address,
-        'Распечатано карт': item.count,
-        'Доля (%)': item.share,
-        'Последняя печать': format(new Date(item.lastPrintedAt), 'dd.MM.yyyy HH:mm'),
-      }));
-      sheetRows.push({
-        '№': filteredList.length + 1,
-        'Филиал / Точка': 'ИТОГО',
-        'Адрес': periodLabel,
-        'Распечатано карт': stats.total,
-        'Доля (%)': 100,
-        'Последняя печать': '',
+      const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
+        import('exceljs'),
+        import('file-saver'),
+      ]);
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Отчет по печати');
+      ws.columns = [
+        { header: '№', key: 'num', width: 6 },
+        { header: 'Филиал / Точка', key: 'name', width: 34 },
+        { header: 'Адрес', key: 'address', width: 32 },
+        { header: 'Распечатано карт', key: 'count', width: 18 },
+        { header: 'Доля (%)', key: 'share', width: 12 },
+        { header: 'Последняя печать', key: 'last', width: 18 },
+      ];
+      filteredList.forEach((item, idx) => {
+        ws.addRow({
+          num: idx + 1,
+          name: item.name,
+          address: item.address,
+          count: item.count,
+          share: item.share,
+          last: format(new Date(item.lastPrintedAt), 'dd.MM.yyyy HH:mm'),
+        });
       });
-      const ws = XLSX.utils.json_to_sheet(sheetRows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Отчет по печати');
-      XLSX.writeFile(wb, `print-report-${mode === 'month' ? monthValue : mode}.xlsx`);
+      ws.addRow({
+        num: '',
+        name: 'ИТОГО',
+        address: periodLabel,
+        count: stats.total,
+        share: 100,
+        last: '',
+      });
+      const buf = await wb.xlsx.writeBuffer();
+      saveAs(
+        new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        `print-report-${mode === 'month' ? monthValue : mode}.xlsx`
+      );
     } finally {
       setExporting(false);
     }

@@ -31,6 +31,7 @@ import {
   EXPENSE_CATEGORY_LABELS,
   getReceiptPublicUrl,
 } from '../../hooks/useExpenses';
+import { useWorkers } from '../../hooks/useSchedulePlans';
 import { scanReceiptImage } from '../../lib/receiptParser';
 import {
   computeExpenseTotals,
@@ -212,7 +213,7 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
               {scanning ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  Сканирование... {scanPct}%
+                  {scanPct === 0 ? 'Загрузка словаря (1-й раз)...' : `Сканирование... ${scanPct}%`}
                 </>
               ) : (
                 <>
@@ -377,7 +378,11 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
 
 export function ExpensesPage() {
   const user = useAuthStore((s) => s.user);
-  const { data: expenses = [], isLoading } = useExpenses();
+  const isManager = user?.role === 'manager';
+  const { data: workers = [] } = useWorkers();
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string>('');
+  const activeWorkerId = isManager ? selectedWorkerId || undefined : user?.id;
+  const { data: expenses = [], isLoading } = useExpenses(activeWorkerId);
   const deleteExpense = useDeleteExpense();
 
   const today = new Date();
@@ -434,11 +439,17 @@ export function ExpensesPage() {
 
   const totals = useMemo(() => computeExpenseTotals(filtered), [filtered]);
 
+  const reportWorkerName = useMemo(() => {
+    if (!isManager) return user?.full_name || '';
+    if (!selectedWorkerId) return 'Все инженеры';
+    return workers.find((w) => w.id === selectedWorkerId)?.full_name || 'Инженер';
+  }, [isManager, selectedWorkerId, workers, user?.full_name]);
+
   const handleExcel = async () => {
     if (filtered.length === 0) return;
     setExportingXlsx(true);
     try {
-      await exportExpensesExcel(filtered, periodLabel, user?.full_name || '');
+      await exportExpensesExcel(filtered, periodLabel, reportWorkerName);
     } finally {
       setExportingXlsx(false);
     }
@@ -446,7 +457,7 @@ export function ExpensesPage() {
 
   const handlePdf = () => {
     if (filtered.length === 0) return;
-    exportExpensesPdf(filtered, periodLabel, user?.full_name || '');
+    exportExpensesPdf(filtered, periodLabel, reportWorkerName);
   };
 
   const handleDelete = async (e: Expense) => {
@@ -468,17 +479,37 @@ export function ExpensesPage() {
               Гостиницы и питание за 15 дней с фото чеков
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setModalOpen(true);
-            }}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
-          >
-            <Plus size={15} />
-            Добавить чек
-          </button>
+          <div className="flex items-center gap-2">
+            {isManager && workers.length > 0 && (
+              <select
+                value={selectedWorkerId}
+                onChange={(e) => setSelectedWorkerId(e.target.value)}
+                className="px-2.5 py-2 bg-white border border-gray-200 rounded-xl text-xs font-medium text-gray-700 outline-none"
+              >
+                <option value="">Все инженеры</option>
+                {workers
+                  .filter((w) => w.role === 'worker')
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.full_name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            {!isManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setModalOpen(true);
+                }}
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Plus size={15} />
+                Добавить чек
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 15-day Period Switcher */}

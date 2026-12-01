@@ -313,7 +313,7 @@ export async function exportTripsToStyledExcel(params: {
 
     // Split total distance & time across legs using real OSRM driving roads (with Haversine fallback)
     const legCount = chain.length - 1;
-    const osrmLegs = stopPoints.length > 0 ? await fetchOsrmLegs(chain) : null;
+    const osrmLegs = chain.length >= 2 && (stopPoints.length > 0 || saved?.endHotel) ? await fetchOsrmLegs(chain) : null;
 
     const rawWeights: number[] = [];
     for (let i = 0; i < legCount; i++) {
