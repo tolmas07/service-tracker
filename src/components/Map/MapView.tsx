@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { usePoints, useCreatePoint, useUpdatePointStatus, useUpdatePoint, useDeletePoint } from '../../hooks/usePoints';
+import { usePoints, useCreatePoint, useUpdatePointStatus, useUpdatePoint } from '../../hooks/usePoints';
 import { usePrintSummary30d, useLastVisitsByPoint, getVisitAgeInfo } from '../../hooks/usePrintStats';
 import { loadHomeBase } from '../../lib/tripExcelExport';
 import { useAuthStore } from '../../stores/authStore';
@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import type { Point, PointStatus } from '../../types';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Locate, Pencil, Trash2, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer, Users } from 'lucide-react';
+import { Plus, X, Locate, Pencil, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer, Users } from 'lucide-react';
 
 // Fix Leaflet default icon
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -126,7 +126,6 @@ export function MapView() {
   const createPoint = useCreatePoint();
   const updateStatus = useUpdatePointStatus();
   const updatePoint = useUpdatePoint();
-  const deletePoint = useDeletePoint();
   const { user } = useAuthStore();
   const { selectedWorker, setSelectedWorker } = useManagerStore();
   const navigate = useNavigate();
@@ -342,16 +341,6 @@ export function MapView() {
     setEditingPoint(null);
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Удалить точку "${name}"? Все связанные посещения тоже будут удалены.`)) return;
-    try {
-      await deletePoint.mutateAsync(id);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`Не удалось удалить: ${msg}`);
-    }
-  };
-
   const center: [number, number] = [41.2995, 69.2401];
 
   return (
@@ -544,23 +533,15 @@ export function MapView() {
                       </div>
                     )}
 
-                    {/* Navigation buttons */}
+                    {/* Navigation button */}
                     <div className="flex gap-1.5 mt-2.5">
                       <a
                         href={`https://yandex.uz/maps/?rtext=~${point.latitude},${point.longitude}&rtt=auto`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 text-xs px-2 py-2 bg-yellow-50 text-yellow-800 rounded-lg hover:bg-yellow-100 transition-colors font-medium flex items-center justify-center gap-1.5"
+                        className="flex-1 text-xs px-2.5 py-2 bg-yellow-50 text-yellow-800 rounded-lg hover:bg-yellow-100 transition-colors font-semibold flex items-center justify-center gap-1.5 no-underline"
                       >
-                        <Navigation size={14} /> Яндекс
-                      </a>
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 text-xs px-2 py-2 bg-green-50 text-green-800 rounded-lg hover:bg-green-100 transition-colors font-medium flex items-center justify-center gap-1.5"
-                      >
-                        <Navigation size={14} /> Google
+                        <Navigation size={14} /> Маршрут в Яндекс Картах
                       </a>
                     </div>
 
@@ -609,12 +590,6 @@ export function MapView() {
                           >
                             <Pencil size={12} /> Подробнее
                           </button>
-                          <button
-                            onClick={() => handleDelete(point.id, point.name)}
-                            className="text-xs px-2 py-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Trash2 size={12} />
-                          </button>
                         </div>
                       </>
                     )}
@@ -643,19 +618,17 @@ export function MapView() {
         })}
       </MapContainer>
 
-      {/* Legend + Quick Filters (z-[500] so open Leaflet popups z-700 float cleanly above it) */}
-      <div className="absolute top-4 left-4 bg-white/95 backdrop-blur rounded-xl shadow-lg p-3 text-xs z-[500] border border-gray-100 min-w-[175px] max-w-[220px]">
+      {/* Compact Top Horizontal Filter Bar (frees up map space on mobile) */}
+      <div className="absolute top-3 left-3 right-3 z-[500] pointer-events-none flex flex-col gap-1.5 items-start">
         {isManager && workers.length > 0 && (
-          <div className="mb-2 pb-2 border-b border-gray-100">
-            <div className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 mb-1">
-              <Users size={11} className="text-blue-600" /> Специалист
-            </div>
+          <div className="pointer-events-auto bg-white/95 backdrop-blur rounded-xl shadow-md px-2.5 py-1.5 border border-gray-200/80 flex items-center gap-1.5">
+            <Users size={13} className="text-blue-600 shrink-0" />
             <select
               value={selectedWorker}
               onChange={(e) => setSelectedWorker(e.target.value)}
-              className="w-full px-2 py-1 text-[11px] font-medium border border-gray-200 rounded-lg bg-white outline-none focus:border-blue-500"
+              className="text-xs font-medium text-gray-800 bg-transparent outline-none pr-1"
             >
-              <option value="all">Все ({workers.length})</option>
+              <option value="all">Все специалисты ({workers.length})</option>
               {workers.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.full_name}
@@ -664,52 +637,58 @@ export function MapView() {
             </select>
           </div>
         )}
-        <div className="font-semibold text-gray-700 mb-2">Статус точек</div>
-        <div className="space-y-1">
+
+        <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 [scrollbar-width:none]">
           <button
             onClick={() => setFilter('all')}
-            className={`w-full flex items-center justify-between gap-3 px-1.5 py-1 rounded-lg transition-colors cursor-pointer ${
-              filter === 'all' ? 'bg-blue-50 text-blue-700 font-semibold' : 'hover:bg-gray-50 text-gray-600'
+            className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+              filter === 'all'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
             }`}
           >
-            <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-green-500"></span><span>Работает</span></div>
-            <strong className="text-green-600">{counts.working}</strong>
+            Все <span>{points.length}</span>
           </button>
+
           <button
             onClick={() => setFilter(filter === 'not_working' ? 'all' : 'not_working')}
-            className={`w-full flex items-center justify-between gap-3 px-1.5 py-1 rounded-lg transition-colors cursor-pointer ${
-              filter === 'not_working' ? 'bg-red-50 text-red-700 font-semibold' : 'hover:bg-gray-50 text-gray-600'
+            className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+              filter === 'not_working'
+                ? 'bg-red-600 text-white border-red-600'
+                : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
             }`}
           >
-            <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-red-500"></span><span>Не работает</span></div>
-            <strong className="text-red-600">{counts.notWorking}</strong>
+            <span className={`w-2 h-2 rounded-full ${filter === 'not_working' ? 'bg-white' : 'bg-red-500'}`} />
+            Не раб. <span>{counts.notWorking}</span>
           </button>
+
           <button
             onClick={() => setFilter(filter === 'overdue' ? 'all' : 'overdue')}
-            className={`w-full flex items-center justify-between gap-3 px-1.5 py-1 rounded-lg transition-colors cursor-pointer ${
-              filter === 'overdue' ? 'bg-amber-50 text-amber-800 font-semibold' : 'hover:bg-gray-50 text-gray-600'
+            title="Точки без посещения более 60 дней"
+            className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+              filter === 'overdue'
+                ? 'bg-amber-500 text-white border-amber-500'
+                : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
             }`}
-            title="Точки без посещения более 60 дней (2 месяца)"
           >
-            <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-200"></span><span>&gt;60 дн.</span></div>
-            <strong className="text-amber-600">{counts.overdue}</strong>
+            <span className={`w-2 h-2 rounded-full ${filter === 'overdue' ? 'bg-white' : 'bg-amber-400'}`} />
+            &gt;60 дн. <span>{counts.overdue}</span>
           </button>
+
           {counts.lowSupplies > 0 && (
             <button
               onClick={() => setFilter(filter === 'low_supplies' ? 'all' : 'low_supplies')}
-              className={`w-full flex items-center justify-between gap-3 px-1.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                filter === 'low_supplies' ? 'bg-orange-50 text-orange-800 font-semibold' : 'hover:bg-gray-50 text-gray-600'
+              title="Остаток краски или плёнки ≤ 20%"
+              className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+                filter === 'low_supplies'
+                  ? 'bg-orange-500 text-white border-orange-500'
+                  : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
               }`}
-              title="Точки с остатком краски или плёнки ≤ 20%"
             >
-              <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span><span>Ленты ≤20%</span></div>
-              <strong className="text-orange-600">{counts.lowSupplies}</strong>
+              <span className={`w-2 h-2 rounded-full ${filter === 'low_supplies' ? 'bg-white' : 'bg-orange-500'}`} />
+              Ленты <span>{counts.lowSupplies}</span>
             </button>
           )}
-        </div>
-        <div className="mt-2 pt-1.5 border-t border-gray-100 text-gray-500 flex justify-between px-1">
-          <span>Всего:</span>
-          <strong>{points.length}</strong>
         </div>
       </div>
 

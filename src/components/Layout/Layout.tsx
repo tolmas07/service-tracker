@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { supabase } from '../../lib/supabase';
-import { Map, Route, ClipboardList, BarChart3, LogOut, Key, X, Printer, Droplets, CalendarCheck } from 'lucide-react';
+import { Map, Route, ClipboardList, BarChart3, LogOut, Key, X, Printer, CalendarCheck } from 'lucide-react';
 import { APP_VERSION } from '../../lib/constants';
 
 const workerLinks = [
-  { to: '/', icon: Map, label: 'Карта' },
   { to: '/plan', icon: CalendarCheck, label: 'План' },
+  { to: '/', icon: Map, label: 'Карта' },
   { to: '/trip', icon: Route, label: 'Поездка' },
-  { to: '/supplies', icon: Droplets, label: 'Ленты' },
-  { to: '/prints', icon: Printer, label: 'Печать' },
+  { to: '/printers', icon: Printer, label: 'Принтеры' },
   { to: '/history', icon: ClipboardList, label: 'История' },
 ];
 
@@ -18,7 +17,7 @@ const managerLinks = [
   { to: '/manager', icon: BarChart3, label: 'Обзор' },
   { to: '/plan', icon: CalendarCheck, label: 'План' },
   { to: '/', icon: Map, label: 'Карта' },
-  { to: '/prints', icon: Printer, label: 'Печать' },
+  { to: '/printers', icon: Printer, label: 'Принтеры' },
   { to: '/manager/visits', icon: ClipboardList, label: 'Отчеты' },
 ];
 
@@ -129,7 +128,9 @@ export function Header() {
         {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-1">
           {user && (user.role === 'manager' ? managerLinks : workerLinks).map(({ to, icon: Icon, label }) => {
-            const active = location.pathname === to;
+            const active =
+              location.pathname === to ||
+              (to === '/printers' && (location.pathname === '/supplies' || location.pathname === '/prints'));
             return (
               <Link
                 key={to}
@@ -212,7 +213,9 @@ export function BottomNav() {
   return (
     <nav className="md:hidden bg-white border-t border-gray-200 flex justify-around py-1.5 shrink-0 safe-bottom">
       {links.map(({ to, icon: Icon, label }) => {
-        const active = location.pathname === to;
+        const active =
+          location.pathname === to ||
+          (to === '/printers' && (location.pathname === '/supplies' || location.pathname === '/prints'));
         return (
           <Link
             key={to}

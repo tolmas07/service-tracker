@@ -340,6 +340,41 @@ export function ManualTripForm() {
     }
   };
 
+  const loadStopsFromDayPlan = async () => {
+    if (!user?.id) return;
+    setLoadingVisits(true);
+    try {
+      const { data } = await supabase
+        .from('schedule_plans')
+        .select('point_ids, planned_km, overnight')
+        .eq('worker_id', user.id)
+        .eq('plan_date', date)
+        .maybeSingle();
+
+      if (!data || !Array.isArray(data.point_ids) || data.point_ids.length === 0) {
+        alert('На выбранную дату в разделе «План» точек нет.');
+        return;
+      }
+
+      const found: Point[] = [];
+      for (const pid of data.point_ids as string[]) {
+        const pt = points.find((p) => p.id === pid);
+        if (pt) found.push(pt);
+      }
+      if (found.length > 0) setSelectedStops(found);
+      if (data.planned_km && data.planned_km > 0 && !distanceKm) {
+        setDistanceKm(String(data.planned_km));
+      }
+      if (typeof data.overnight === 'string' && /ночь/i.test(data.overnight)) {
+        setReturnHome(false);
+      } else {
+        setReturnHome(true);
+      }
+    } finally {
+      setLoadingVisits(false);
+    }
+  };
+
   const handleSaveForm = async () => {
     if (!user || computedKm <= 0) return;
     setSaving(true);
@@ -568,14 +603,24 @@ export function ManualTripForm() {
                     <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                       Точки за день (для Excel)
                     </label>
-                    <button
-                      type="button"
-                      onClick={loadStopsFromDayVisits}
-                      disabled={loadingVisits}
-                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Sparkles size={12} /> {loadingVisits ? 'Поиск...' : 'Из визитов'}
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={loadStopsFromDayPlan}
+                        disabled={loadingVisits}
+                        className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Calendar size={12} /> Из Плана
+                      </button>
+                      <button
+                        type="button"
+                        onClick={loadStopsFromDayVisits}
+                        disabled={loadingVisits}
+                        className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Sparkles size={12} /> {loadingVisits ? 'Поиск...' : 'Из визитов'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Route Chain Pills */}

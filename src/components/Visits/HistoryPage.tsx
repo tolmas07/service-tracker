@@ -5,7 +5,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { format, isToday, isYesterday, startOfMonth } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { Link, useNavigate } from 'react-router-dom';
-import { Calendar, Wrench, MapPin, Pencil, Trash2, Search, X, Plus, ChevronRight } from 'lucide-react';
+import { Calendar, Wrench, MapPin, Pencil, Trash2, Search, X, Plus, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import type { Visit } from '../../types';
 
 const statusLabels: Record<string, string> = {
@@ -59,7 +59,9 @@ export function HistoryPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const activeFiltersCount = (period !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0);
 
   const { data: visits = [], isLoading: visitsLoading } = useQuery({
     queryKey: ['visits', 'history', user?.id],
@@ -163,71 +165,92 @@ export function HistoryPage() {
             </Link>
           </div>
 
-          {/* Search Input */}
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Поиск по точке, работам, заметкам..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-            />
-            {search && (
-              <button
-                onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            )}
+          {/* Search Input + Collapsible Filters Toggle */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Поиск по точке, работам, заметкам..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showFilters || activeFiltersCount > 0
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              <SlidersHorizontal size={14} />
+              Фильтры
+              {activeFiltersCount > 0 && (
+                <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[10px]">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Horizontal Scrollable Filter Chips (Mobile-First) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
-            {([
-              { id: 'all', label: 'Все' },
-              { id: 'month', label: 'Этот месяц' },
-              { id: '30d', label: '30 дн.' },
-              { id: 'custom', label: 'Даты' },
-            ] as const).map((chip) => (
-              <button
-                key={chip.id}
-                onClick={() => setPeriod(chip.id)}
-                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
-                  period === chip.id
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                }`}
-              >
-                {chip.id === 'custom' && <Calendar size={12} />}
-                {chip.label}
-              </button>
-            ))}
+          {/* Collapsible Filter Chips */}
+          {showFilters && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
+              {([
+                { id: 'all', label: 'Все' },
+                { id: 'month', label: 'Этот месяц' },
+                { id: '30d', label: '30 дн.' },
+                { id: 'custom', label: 'Даты' },
+              ] as const).map((chip) => (
+                <button
+                  key={chip.id}
+                  onClick={() => setPeriod(chip.id)}
+                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
+                    period === chip.id
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {chip.id === 'custom' && <Calendar size={12} />}
+                  {chip.label}
+                </button>
+              ))}
 
-            <span className="h-4 w-px bg-gray-200 shrink-0 mx-0.5" />
+              <span className="h-4 w-px bg-gray-200 shrink-0 mx-0.5" />
 
-            {([
-              { id: 'working', label: 'Работает', activeClass: 'bg-green-600 text-white' },
-              { id: 'not_working', label: 'Не работает', activeClass: 'bg-red-600 text-white' },
-              { id: 'sent_to_repair', label: 'В ремонт', activeClass: 'bg-amber-500 text-white' },
-            ] as const).map((st) => (
-              <button
-                key={st.id}
-                onClick={() => setStatusFilter(statusFilter === st.id ? 'all' : st.id)}
-                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  statusFilter === st.id
-                    ? st.activeClass
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
+              {([
+                { id: 'working', label: 'Работает', activeClass: 'bg-green-600 text-white' },
+                { id: 'not_working', label: 'Не работает', activeClass: 'bg-red-600 text-white' },
+                { id: 'sent_to_repair', label: 'В ремонт', activeClass: 'bg-amber-500 text-white' },
+              ] as const).map((st) => (
+                <button
+                  key={st.id}
+                  onClick={() => setStatusFilter(statusFilter === st.id ? 'all' : st.id)}
+                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === st.id
+                      ? st.activeClass
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Expandable Custom Date Range */}
-          {period === 'custom' && (
+          {showFilters && period === 'custom' && (
             <div className="flex items-center gap-2 pt-1">
               <div className="flex-1">
                 <span className="block text-[10px] text-gray-400 mb-0.5">С</span>

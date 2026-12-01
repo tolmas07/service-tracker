@@ -18,7 +18,7 @@ export function PrintReportPage() {
   const [fromDate, setFromDate] = useState(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [toDate, setToDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [search, setSearch] = useState('');
-  const [ratingTab, setRatingTab] = useState<'best' | 'worst'>('best');
+  const [listTab, setListTab] = useState<'all' | 'best' | 'worst'>('all');
   const [exporting, setExporting] = useState(false);
 
   const { user } = useAuthStore();
@@ -349,141 +349,131 @@ export function PrintReportPage() {
           </div>
         </div>
 
-        {/* Top-10 Best & Worst Rating Card */}
-        {points.length > 0 && (
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="p-3 border-b border-gray-100 flex items-center justify-between gap-2">
-              <div className="flex bg-gray-100 p-0.5 rounded-xl flex-1 sm:flex-none">
-                <button
-                  onClick={() => setRatingTab('best')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                    ratingTab === 'best'
-                      ? 'bg-white text-emerald-700 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <Award size={14} /> Топ-10 лучших
-                </button>
-                <button
-                  onClick={() => setRatingTab('worst')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                    ratingTab === 'worst'
-                      ? 'bg-white text-red-600 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <TrendingDown size={14} /> Топ-10 худших
-                </button>
-              </div>
-              <span className="hidden sm:inline text-[11px] text-gray-400 capitalize">{periodLabel}</span>
+        {/* Unified List Card: Все | Топ-10 | Худшие */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="p-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex bg-gray-100 p-0.5 rounded-xl flex-1 sm:flex-none">
+              <button
+                onClick={() => setListTab('all')}
+                className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  listTab === 'all' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                Все ({stats.list.length})
+              </button>
+              <button
+                onClick={() => setListTab('best')}
+                className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  listTab === 'best' ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                <Award size={13} /> Топ-10
+              </button>
+              <button
+                onClick={() => setListTab('worst')}
+                className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  listTab === 'worst' ? 'bg-white text-red-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                <TrendingDown size={13} /> Худшие
+              </button>
             </div>
 
-            {(ratingTab === 'best' ? stats.top10Best : stats.top10Worst).length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-400">
-                Нет данных для рейтинга за выбранный период
+            {listTab === 'all' && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-50 rounded-xl border border-gray-200/80 flex-1 sm:max-w-[240px]">
+                <Search size={14} className="text-gray-400 shrink-0" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Поиск района..."
+                  className="flex-1 min-w-0 text-xs bg-transparent outline-none text-gray-700 placeholder:text-gray-400"
+                />
+              </div>
+            )}
+          </div>
+
+          {isLoading ? (
+            <div className="p-8 text-center text-sm text-gray-400">Загрузка отчёта...</div>
+          ) : listTab === 'all' ? (
+            filteredList.length === 0 ? (
+              <div className="p-10 text-center text-sm text-gray-400">
+                За выбранный период данных о печати пока нет
               </div>
             ) : (
-              <div className="divide-y divide-gray-50">
-                {(ratingTab === 'best' ? stats.top10Best : stats.top10Worst).map((item, idx) => (
+              <div className="divide-y divide-gray-100">
+                {filteredList.map((item, idx) => (
                   <Link
                     key={item.pointId}
                     to={`/points/${item.pointId}`}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-gray-50 transition-colors no-underline"
+                    className="flex items-center justify-between gap-3 p-3 hover:bg-gray-50 transition-colors no-underline"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span
-                        className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                          ratingTab === 'best'
-                            ? idx === 0
-                              ? 'bg-amber-100 text-amber-700'
-                              : idx <= 2
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-gray-100 text-gray-600'
-                            : item.count === 0
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-sm font-semibold text-gray-900 truncate">{item.name}</div>
-                        {item.address && (
-                          <div className="text-[10px] text-gray-400 truncate">{item.address}</div>
-                        )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-gray-400 w-5">{idx + 1}.</span>
+                        <span className="text-sm font-semibold text-gray-900 truncate">{item.name}</span>
+                      </div>
+                      <div className="ml-7 mt-1 flex items-center gap-2">
+                        <div className="flex-1 max-w-[160px] bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="h-1.5 bg-blue-500 rounded-full"
+                            style={{ width: `${Math.min(100, Math.max(4, item.share))}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-gray-400">
+                          {item.share}% · {format(new Date(item.lastPrintedAt), 'dd.MM HH:mm')}
+                        </span>
                       </div>
                     </div>
-                    <span
-                      className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold ${
-                        ratingTab === 'best'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : item.count === 0
-                          ? 'bg-red-50 text-red-600'
-                          : 'bg-amber-50 text-amber-700'
-                      }`}
-                    >
+                    <span className="shrink-0 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-bold">
                       {item.count} карт
                     </span>
                   </Link>
                 ))}
               </div>
-            )}
-          </div>
-        )}
-
-        {/* Search + Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="p-3 border-b border-gray-100 flex items-center gap-2">
-            <Search size={15} className="text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Поиск по названию района или адресу..."
-              className="flex-1 text-sm outline-none text-gray-700 placeholder:text-gray-400"
-            />
-          </div>
-
-          {isLoading ? (
-            <div className="p-8 text-center text-sm text-gray-400">Загрузка отчёта...</div>
-          ) : filteredList.length === 0 ? (
-            <div className="p-10 text-center text-sm text-gray-400">
-              За выбранный период данных о печати пока нет
-            </div>
+            )
+          ) : (listTab === 'best' ? stats.top10Best : stats.top10Worst).length === 0 ? (
+            <div className="p-8 text-center text-xs text-gray-400">Нет данных для рейтинга</div>
           ) : (
             <div className="divide-y divide-gray-100">
-              {filteredList.map((item, idx) => (
+              {(listTab === 'best' ? stats.top10Best : stats.top10Worst).map((item, idx) => (
                 <Link
                   key={item.pointId}
                   to={`/points/${item.pointId}`}
-                  className="flex items-center justify-between gap-3 p-3.5 hover:bg-gray-50 transition-colors no-underline"
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-gray-50 transition-colors no-underline"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-gray-400 w-5">{idx + 1}.</span>
-                      <span className="text-sm font-semibold text-gray-900 truncate">{item.name}</span>
-                    </div>
-                    {item.address && (
-                      <p className="text-[11px] text-gray-400 ml-7 truncate">{item.address}</p>
-                    )}
-                    <div className="ml-7 mt-1.5 flex items-center gap-2">
-                      <div className="flex-1 max-w-[180px] bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className="h-1.5 bg-blue-500 rounded-full"
-                          style={{ width: `${Math.min(100, Math.max(4, item.share))}%` }}
-                        />
-                      </div>
-                      <span className="text-[10px] text-gray-400">
-                        {item.share}% • посл.: {format(new Date(item.lastPrintedAt), 'dd.MM HH:mm')}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="inline-block px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold">
-                      {item.count}
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span
+                      className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                        listTab === 'best'
+                          ? idx === 0
+                            ? 'bg-amber-100 text-amber-700'
+                            : idx <= 2
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-gray-100 text-gray-600'
+                          : item.count === 0
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {idx + 1}
                     </span>
-                    <div className="text-[10px] text-gray-400 mt-0.5">карт</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-semibold text-gray-900 truncate">{item.name}</div>
+                      {item.address && <div className="text-[10px] text-gray-400 truncate">{item.address}</div>}
+                    </div>
                   </div>
+                  <span
+                    className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      listTab === 'best'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : item.count === 0
+                        ? 'bg-red-50 text-red-600'
+                        : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {item.count} карт
+                  </span>
                 </Link>
               ))}
             </div>

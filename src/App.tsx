@@ -16,8 +16,7 @@ const PointDetailPage = lazy(() => import('./components/Points/PointDetailPage')
 const ManagerDashboard = lazy(() => import('./components/Layout/ManagerDashboard').then((m) => ({ default: m.ManagerDashboard })));
 const ManagerVisitsPage = lazy(() => import('./components/Layout/ManagerVisitsPage').then((m) => ({ default: m.ManagerVisitsPage })));
 const ManualTripForm = lazy(() => import('./components/Tracker/ManualTripForm').then((m) => ({ default: m.ManualTripForm })));
-const PrintReportPage = lazy(() => import('./components/Reports/PrintReportPage').then((m) => ({ default: m.PrintReportPage })));
-const SuppliesPage = lazy(() => import('./components/Reports/SuppliesPage').then((m) => ({ default: m.SuppliesPage })));
+const PrintersHubPage = lazy(() => import('./components/Reports/PrintersHubPage').then((m) => ({ default: m.PrintersHubPage })));
 const PlanPage = lazy(() => import('./components/Plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 
 const queryClient = new QueryClient({
@@ -112,11 +111,21 @@ function App() {
             }
           />
           <Route
+            path="/printers"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <PrintersHubPage initialTab="supplies" />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/supplies"
             element={
               <ProtectedRoute>
                 <AppLayout>
-                  <SuppliesPage />
+                  <PrintersHubPage initialTab="supplies" />
                 </AppLayout>
               </ProtectedRoute>
             }
@@ -126,7 +135,7 @@ function App() {
             element={
               <ProtectedRoute>
                 <AppLayout>
-                  <PrintReportPage />
+                  <PrintersHubPage initialTab="prints" />
                 </AppLayout>
               </ProtectedRoute>
             }
