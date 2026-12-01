@@ -18,6 +18,7 @@ const ManagerVisitsPage = lazy(() => import('./components/Layout/ManagerVisitsPa
 const ManualTripForm = lazy(() => import('./components/Tracker/ManualTripForm').then((m) => ({ default: m.ManualTripForm })));
 const PrintReportPage = lazy(() => import('./components/Reports/PrintReportPage').then((m) => ({ default: m.PrintReportPage })));
 const SuppliesPage = lazy(() => import('./components/Reports/SuppliesPage').then((m) => ({ default: m.SuppliesPage })));
+const PlanPage = lazy(() => import('./components/Plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -96,6 +97,16 @@ function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <MapView />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/plan"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <PlanPage />
                 </AppLayout>
               </ProtectedRoute>
             }

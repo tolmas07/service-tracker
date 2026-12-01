@@ -85,6 +85,21 @@ export interface GPSPosition {
   timestamp: number;
 }
 
+export interface SchedulePlan {
+  id: string;
+  worker_id: string;
+  plan_date: string; // YYYY-MM-DD
+  point_ids: string[];
+  raw_points: string;
+  overnight: string;
+  trip_type: string;
+  planned_km: number;
+  planned_hours: number;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TripStats {
   distanceM: number;
   distanceKm: number;
