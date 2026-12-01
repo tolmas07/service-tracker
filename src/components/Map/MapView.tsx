@@ -690,26 +690,26 @@ export function MapView() {
             </button>
           )}
         </div>
-      </div>
 
-      {/* Route Mode Toggle Button */}
-      <button
-        onClick={() => {
-          setRouteMode((prev) => {
-            if (prev) setRouteIds([]);
-            return !prev;
-          });
-        }}
-        className={`absolute top-4 right-4 z-[1000] px-3.5 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
-          routeMode
-            ? 'bg-blue-600 text-white border-blue-700'
-            : 'bg-white/95 text-gray-700 border-gray-200 hover:bg-gray-50'
-        }`}
-        title="Выбрать несколько точек для маршрута в Яндекс Картах"
-      >
-        <RouteIcon size={16} />
-        {routeMode ? 'Отмена маршрута' : 'Маршрут'}
-      </button>
+        {/* Route Mode Toggle Button (cleanly below filter pills so it never overlaps on mobile) */}
+        <button
+          onClick={() => {
+            setRouteMode((prev) => {
+              if (prev) setRouteIds([]);
+              return !prev;
+            });
+          }}
+          className={`pointer-events-auto self-end px-3 py-2 rounded-xl shadow-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+            routeMode
+              ? 'bg-blue-600 text-white border-blue-700'
+              : 'bg-white/95 text-gray-700 border-gray-200 hover:bg-gray-50'
+          }`}
+          title="Выбрать несколько точек для маршрута в Яндекс Картах"
+        >
+          <RouteIcon size={15} />
+          {routeMode ? 'Отмена маршрута' : 'Маршрут'}
+        </button>
+      </div>
 
       {/* Route Builder Bottom Bar */}
       {routeMode && (
