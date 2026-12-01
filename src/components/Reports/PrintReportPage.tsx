@@ -175,6 +175,18 @@ export function PrintReportPage() {
         { header: 'Доля (%)', key: 'share', width: 12 },
         { header: 'Последняя печать', key: 'last', width: 18 },
       ];
+      const headerRow = ws.getRow(1);
+      headerRow.height = 24;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2563EB' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      const filteredTotal = filteredList.reduce((s, item) => s + item.count, 0);
+      const filteredShare =
+        search.trim()
+          ? Number(filteredList.reduce((s, item) => s + item.share, 0).toFixed(1))
+          : 100;
       filteredList.forEach((item, idx) => {
         ws.addRow({
           num: idx + 1,
@@ -185,13 +197,19 @@ export function PrintReportPage() {
           last: format(new Date(item.lastPrintedAt), 'dd.MM.yyyy HH:mm'),
         });
       });
-      ws.addRow({
+      const lastDataRow = 1 + filteredList.length;
+      const totalRow = ws.addRow({
         num: '',
         name: 'ИТОГО',
         address: periodLabel,
-        count: stats.total,
-        share: 100,
+        count: { formula: `SUM(D2:D${lastDataRow})`, result: filteredTotal },
+        share: filteredShare,
         last: '',
+      });
+      totalRow.height = 24;
+      totalRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
       });
       const buf = await wb.xlsx.writeBuffer();
       saveAs(

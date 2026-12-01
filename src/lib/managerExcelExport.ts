@@ -140,14 +140,19 @@ export async function exportManagerPointsExcel(
   triggerDownload(buffer as ArrayBuffer, `Точки_мониторинг_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
 }
 
-export async function exportManagerTeamTripsExcel(
+export async function buildManagerTeamTripsWorkbook(
   trips: (Trip & { worker?: { full_name: string } })[],
   periodLabel: string
 ) {
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelMod = await import('exceljs');
+  const ExcelJS = ((ExcelMod as any).default || ExcelMod) as typeof import('exceljs');
   const wb = new ExcelJS.Workbook();
 
-  // Sheet 1: Summary by worker
+  const sortedTrips = [...trips].sort(
+    (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime()
+  );
+
+  // Sheet 1: Summary by worker (aggregated from per-trip rounded values so Sheet 1 & Sheet 2 match 100%)
   const wsSum = wb.addWorksheet('Сводка по команде');
   wsSum.mergeCells('A1:E1');
   const title1 = wsSum.getCell('A1');
@@ -165,34 +170,40 @@ export async function exportManagerTeamTripsExcel(
   styleHeaderRow(wsSum.addRow(['№', 'Специалист', 'Поездок', 'Пробег (км)', 'Компенсация (сум)']));
 
   const byWorker = new Map<string, { name: string; count: number; km: number; comp: number }>();
-  for (const t of trips) {
+  for (const t of sortedTrips) {
     const key = t.worker_id;
     const name = t.worker?.full_name || 'Неизвестный';
     const cur = byWorker.get(key) || { name, count: 0, km: 0, comp: 0 };
     cur.count += 1;
-    cur.km += (t.total_distance_m || 0) / 1000;
-    cur.comp += t.compensation_uzs || 0;
+    cur.km = Number((cur.km + Number(((t.total_distance_m || 0) / 1000).toFixed(1))).toFixed(1));
+    cur.comp += Math.round(Number(t.compensation_uzs) || 0);
     byWorker.set(key, cur);
   }
 
+  const workerRows = Array.from(byWorker.values()).sort((a, b) => b.km - a.km);
   let totalTrips = 0;
   let totalKm = 0;
   let totalComp = 0;
-  Array.from(byWorker.values())
-    .sort((a, b) => b.km - a.km)
-    .forEach((w, idx) => {
-      totalTrips += w.count;
-      totalKm += w.km;
-      totalComp += w.comp;
-      const r = wsSum.addRow([idx + 1, w.name, w.count, Number(w.km.toFixed(1)), Math.round(w.comp)]);
-      styleDataRow(r, idx % 2 === 1);
-      r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(4).numFmt = '#,##0.0';
-      r.getCell(5).numFmt = '#,##0';
-    });
+  workerRows.forEach((w, idx) => {
+    totalTrips += w.count;
+    totalKm = Number((totalKm + w.km).toFixed(1));
+    totalComp += w.comp;
+    const r = wsSum.addRow([idx + 1, w.name, w.count, w.km, w.comp]);
+    styleDataRow(r, idx % 2 === 1);
+    r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+    r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+    r.getCell(4).numFmt = '#,##0.0';
+    r.getCell(5).numFmt = '#,##0';
+  });
 
-  const totRow = wsSum.addRow(['', 'ИТОГО', totalTrips, Number(totalKm.toFixed(1)), Math.round(totalComp)]);
+  const lastSumRow = 2 + workerRows.length;
+  const totRow = wsSum.addRow([
+    '',
+    'ИТОГО',
+    workerRows.length > 0 ? { formula: `SUM(C3:C${lastSumRow})`, result: totalTrips } : 0,
+    workerRows.length > 0 ? { formula: `SUM(D3:D${lastSumRow})`, result: totalKm } : 0,
+    workerRows.length > 0 ? { formula: `SUM(E3:E${lastSumRow})`, result: totalComp } : 0,
+  ]);
   totRow.height = 24;
   totRow.eachCell((cell: any) => {
     cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
@@ -208,31 +219,72 @@ export async function exportManagerTeamTripsExcel(
   totRow.getCell(4).numFmt = '#,##0.0';
   totRow.getCell(5).numFmt = '#,##0';
 
-  // Sheet 2: Detailed trips
+  // Sheet 2: Detailed trips (chronological, with hotel/route info + live SUM total row)
   const wsDet = wb.addWorksheet('Детализация поездок');
   wsDet.columns = [
     { key: 'num', width: 6 },
     { key: 'date', width: 18 },
-    { key: 'worker', width: 28 },
+    { key: 'worker', width: 26 },
+    { key: 'route', width: 32 },
     { key: 'km', width: 16 },
     { key: 'comp', width: 20 },
   ];
-  styleHeaderRow(wsDet.addRow(['№', 'Дата и время', 'Специалист', 'Дистанция (км)', 'Компенсация (сум)']));
+  styleHeaderRow(wsDet.addRow(['№', 'Дата и время', 'Специалист', 'Начало / Конец', 'Дистанция (км)', 'Компенсация (сум)']));
 
-  trips.forEach((t, idx) => {
+  sortedTrips.forEach((t, idx) => {
+    const startLabel = t.route_meta?.startHotel?.name
+      ? `Гостиница: ${t.route_meta.startHotel.name}`
+      : 'Дом';
+    const endLabel = t.route_meta?.endHotel?.name
+      ? `Гостиница: ${t.route_meta.endHotel.name}`
+      : t.route_meta?.returnHome === false
+      ? 'Без возврата'
+      : 'Дом';
     const r = wsDet.addRow([
       idx + 1,
       format(new Date(t.started_at), 'dd.MM.yyyy HH:mm'),
       t.worker?.full_name || 'Неизвестный',
+      `${startLabel} → ${endLabel}`,
       Number(((t.total_distance_m || 0) / 1000).toFixed(1)),
-      Math.round(t.compensation_uzs || 0),
+      Math.round(Number(t.compensation_uzs) || 0),
     ]);
     styleDataRow(r, idx % 2 === 1);
     r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    r.getCell(4).numFmt = '#,##0.0';
-    r.getCell(5).numFmt = '#,##0';
+    r.getCell(5).numFmt = '#,##0.0';
+    r.getCell(6).numFmt = '#,##0';
   });
 
+  const lastDetRow = 1 + sortedTrips.length;
+  const detTotRow = wsDet.addRow([
+    '',
+    'ИТОГО',
+    `Поездок: ${sortedTrips.length}`,
+    '',
+    sortedTrips.length > 0 ? { formula: `SUM(E2:E${lastDetRow})`, result: totalKm } : 0,
+    sortedTrips.length > 0 ? { formula: `SUM(F2:F${lastDetRow})`, result: totalComp } : 0,
+  ]);
+  detTotRow.height = 24;
+  detTotRow.eachCell((cell: any) => {
+    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+    cell.border = {
+      top: { style: 'medium', color: { argb: 'FF1E3A8A' } },
+      bottom: { style: 'medium', color: { argb: 'FF1E3A8A' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    };
+  });
+  detTotRow.getCell(5).numFmt = '#,##0.0';
+  detTotRow.getCell(6).numFmt = '#,##0';
+
+  return wb;
+}
+
+export async function exportManagerTeamTripsExcel(
+  trips: (Trip & { worker?: { full_name: string } })[],
+  periodLabel: string
+) {
+  const wb = await buildManagerTeamTripsWorkbook(trips, periodLabel);
   const buffer = await wb.xlsx.writeBuffer();
   triggerDownload(buffer as ArrayBuffer, `Поездки_команды_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
 }

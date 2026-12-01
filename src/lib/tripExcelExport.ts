@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import type { Point, Trip, Visit } from '../types';
 import { COST_PER_KM } from '../types';
+import { detectRegion, isValidUzCoords } from './uzbekistanRegions';
 
 export interface HomeBase {
   name: string;
@@ -140,23 +141,6 @@ async function fetchOsrmLegs(
   }
 }
 
-function detectRegion(name = '', address = ''): string {
-  const s = `${name} ${address}`.toLowerCase();
-  if (s.includes('джиззак') || s.includes('жиззах') || s.includes('jizzax') || s.includes('дустлик') || s.includes('пахтакор') || s.includes('арнасай') || s.includes('замин') || s.includes('бахмал') || s.includes('галляарал')) return 'Jizzax';
-  if (s.includes('сырдар') || s.includes('сирдар') || s.includes('sirdaryo') || s.includes('мирзааб') || s.includes('mirzaobod') || s.includes('гулист') || s.includes('сайхун') || s.includes('янгиер') || s.includes('ширин')) return 'Sirdaryo';
-  if (s.includes('самарканд') || s.includes('самарқанд') || s.includes('samarqand') || s.includes('каттакург') || s.includes('пастдарг') || s.includes('булунгур') || s.includes('тайлак') || s.includes('джамбай') || s.includes('нарпай') || s.includes('пахтачи') || s.includes('нуробод') || s.includes('ургут') || s.includes('иштыхан') || s.includes('пайарык') || s.includes('акдарь')) return 'Samarqand';
-  if (s.includes('ташкент') || s.includes('тошкент') || s.includes('toshkent')) return 'Toshkent';
-  if (s.includes('бухар') || s.includes('buxoro')) return 'Buxoro';
-  if (s.includes('навои') || s.includes('navoiy')) return 'Navoiy';
-  if (s.includes('кашкадар') || s.includes('қашқадар') || s.includes('qashqadaryo') || s.includes('карши') || s.includes('шахрисабз')) return 'Qashqadaryo';
-  if (s.includes('сурхандар') || s.includes('surxondaryo') || s.includes('термез')) return 'Surxondaryo';
-  if (s.includes('андижан') || s.includes('андижон') || s.includes('andijon')) return 'Andijon';
-  if (s.includes('ферган') || s.includes('фарғона') || s.includes('farg')) return "Farg'ona";
-  if (s.includes('наманган') || s.includes('namangan')) return 'Namangan';
-  if (s.includes('хорезм') || s.includes('xorazm')) return 'Xorazm';
-  return 'Samarqand';
-}
-
 function formatHours(seconds: number): string {
   const hrs = Math.max(0.1, Math.round((seconds / 3600) * 10) / 10);
   return `${hrs} soat`;
@@ -169,45 +153,50 @@ interface StopNode {
   lat: number;
   lng: number;
   coords: string;
+  hasCoords: boolean;
 }
 
 function pointToStop(p: Point): StopNode {
-  const hasCoords =
-    typeof p.latitude === 'number' &&
-    typeof p.longitude === 'number' &&
-    Number.isFinite(p.latitude) &&
-    Number.isFinite(p.longitude);
+  const hasCoords = isValidUzCoords(p.latitude, p.longitude);
   return {
     name: p.name,
-    region: detectRegion(p.name, p.address),
+    region: detectRegion(p.name, p.address, p.latitude, p.longitude),
     address: p.address || '—',
-    lat: hasCoords ? p.latitude : 39.67,
-    lng: hasCoords ? p.longitude : 66.85,
+    lat: hasCoords ? p.latitude : 0,
+    lng: hasCoords ? p.longitude : 0,
     coords: hasCoords ? `${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}` : '—',
+    hasCoords,
   };
 }
 
 function homeToStop(home: HomeBase): StopNode {
+  const hasCoords = isValidUzCoords(home.lat, home.lng);
+  const region =
+    (home.region && home.region.trim()) ||
+    detectRegion(home.name, home.address, hasCoords ? home.lat : undefined, hasCoords ? home.lng : undefined);
   return {
-    name: home.name,
-    region: home.region,
-    address: home.address,
-    lat: home.lat,
-    lng: home.lng,
-    coords: `${home.lat.toFixed(6)}, ${home.lng.toFixed(6)}`,
+    name: home.name || 'Uy',
+    region,
+    address: home.address || '—',
+    lat: hasCoords ? home.lat : 0,
+    lng: hasCoords ? home.lng : 0,
+    coords: hasCoords ? `${home.lat.toFixed(6)}, ${home.lng.toFixed(6)}` : '—',
+    hasCoords,
   };
 }
 
-export async function exportTripsToStyledExcel(params: {
+export async function buildTripsExcelWorkbook(params: {
   trips: Trip[];
   visits: Visit[];
   points: Point[];
   periodLabel: string;
-  fileName: string;
   workerName?: string;
+  homeBaseOverride?: HomeBase;
+  skipOsrm?: boolean;
 }) {
-  const { trips, visits, points, periodLabel, fileName, workerName } = params;
-  const ExcelJS = await import('exceljs');
+  const { trips, visits, points, periodLabel, workerName, homeBaseOverride, skipOsrm } = params;
+  const ExcelMod = await import('exceljs');
+  const ExcelJS = ((ExcelMod as any).default || ExcelMod) as typeof import('exceljs');
   const wb = new ExcelJS.Workbook();
   wb.creator = 'UzmulkTracker';
   wb.created = new Date();
@@ -216,8 +205,8 @@ export async function exportTripsToStyledExcel(params: {
     views: [{ state: 'frozen', ySplit: 4 }],
   });
 
-  const homeNode = homeToStop(loadHomeBase(trips[0]?.worker_id));
-  const savedRoutes = loadAllTripRoutes();
+  const homeNode = homeToStop(homeBaseOverride || loadHomeBase(trips[0]?.worker_id));
+  const savedRoutes = typeof localStorage !== 'undefined' ? loadAllTripRoutes() : {};
   const pointsById = new Map(points.map((p) => [p.id, p]));
 
   // Group visits by YYYY-MM-DD in chronological order
@@ -263,14 +252,18 @@ export async function exportTripsToStyledExcel(params: {
     let returnHome = true;
 
     const saved = trip.route_meta || savedRoutes[trip.id];
-    const hotelToStop = (h: SavedHotel): StopNode => ({
-      name: /^mehmonxona|гостиниц|hotel/i.test(h.name) ? h.name : `Mehmonxona: ${h.name}`,
-      region: detectRegion(h.name, h.address || ''),
-      address: h.address || 'Mehmonxona',
-      lat: h.lat,
-      lng: h.lng,
-      coords: `${Number(h.lat).toFixed(6)}, ${Number(h.lng).toFixed(6)}`,
-    });
+    const hotelToStop = (h: SavedHotel): StopNode => {
+      const hasCoords = isValidUzCoords(Number(h.lat), Number(h.lng));
+      return {
+        name: /^mehmonxona|гостиниц|hotel/i.test(h.name) ? h.name : `Mehmonxona: ${h.name}`,
+        region: detectRegion(h.name, h.address || '', hasCoords ? Number(h.lat) : undefined, hasCoords ? Number(h.lng) : undefined),
+        address: h.address || 'Mehmonxona',
+        lat: hasCoords ? Number(h.lat) : 0,
+        lng: hasCoords ? Number(h.lng) : 0,
+        coords: hasCoords ? `${Number(h.lat).toFixed(6)}, ${Number(h.lng).toFixed(6)}` : '—',
+        hasCoords,
+      };
+    };
 
     if (saved) {
       if (saved.pointIds && saved.pointIds.length > 0) {
@@ -315,34 +308,45 @@ export async function exportTripsToStyledExcel(params: {
         lat: homeNode.lat,
         lng: homeNode.lng,
         coords: '—',
+        hasCoords: false,
       });
     }
 
     // Split total distance & time across legs using real OSRM driving roads (with Haversine fallback)
     const legCount = chain.length - 1;
-    const osrmLegs = chain.length >= 2 && (stopPoints.length > 0 || saved?.endHotel) ? await fetchOsrmLegs(chain) : null;
+    const allHaveCoords = chain.every((n) => n.hasCoords);
+    const osrmLegs =
+      !skipOsrm && allHaveCoords && chain.length >= 2 && (stopPoints.length > 0 || saved?.endHotel)
+        ? await fetchOsrmLegs(chain)
+        : null;
 
     const rawWeights: number[] = [];
     for (let i = 0; i < legCount; i++) {
       if (osrmLegs && osrmLegs[i]) {
         rawWeights.push(osrmLegs[i].distanceKm);
-      } else {
+      } else if (chain[i].hasCoords && chain[i + 1].hasCoords) {
         const d = haversineKm(chain[i].lat, chain[i].lng, chain[i + 1].lat, chain[i + 1].lng);
         rawWeights.push(d > 0.2 ? d : 1);
+      } else {
+        rawWeights.push(0); // placeholder, replaced by average of valid legs or 1
       }
     }
-    const weightSum = rawWeights.reduce((s, w) => s + w, 0) || legCount;
+    const validWeights = rawWeights.filter((w) => w > 0);
+    const fallbackWeight =
+      validWeights.length > 0 ? validWeights.reduce((s, w) => s + w, 0) / validWeights.length : 1;
+    const finalWeights = rawWeights.map((w) => (w > 0 ? w : fallbackWeight));
+    const weightSum = finalWeights.reduce((s, w) => s + w, 0) || legCount;
 
     let remainingKm = totalTripKm;
     let cursorMs = startMs;
 
     for (let i = 0; i < legCount; i++) {
-      const ratio = rawWeights[i] / weightSum;
+      const ratio = finalWeights[i] / weightSum;
       const legKm =
         i === legCount - 1
           ? Math.max(0, Number(remainingKm.toFixed(1)))
-          : Number((totalTripKm * ratio).toFixed(1));
-      remainingKm -= legKm;
+          : Math.min(Math.max(0, Number(remainingKm.toFixed(1))), Number((totalTripKm * ratio).toFixed(1)));
+      remainingKm = Number((remainingKm - legKm).toFixed(1));
 
       const legDurationS =
         osrmLegs && osrmLegs[i]
@@ -363,8 +367,9 @@ export async function exportTripsToStyledExcel(params: {
     }
   }
 
-  const totalKm = sortedTrips.reduce((s, t) => s + (t.total_distance_m || 0) / 1000, 0);
-  const totalComp = sortedTrips.reduce((s, t) => s + (t.compensation_uzs || 0), 0);
+  // Exact sum of leg km so Row 2 KPI and Footer =SUM(M5:M...) ALWAYS match to 0.0 km
+  const totalKm = Number(allLegs.reduce((s, l) => s + l.km, 0).toFixed(1));
+  const totalComp = Math.round(sortedTrips.reduce((s, t) => s + (Number(t.compensation_uzs) || 0), 0));
 
   // Column widths matching all 13 columns of Yangi_safarlar_muallif.xlsx
   ws.columns = [
@@ -529,6 +534,18 @@ export async function exportTripsToStyledExcel(params: {
     }
   });
 
+  return wb;
+}
+
+export async function exportTripsToStyledExcel(params: {
+  trips: Trip[];
+  visits: Visit[];
+  points: Point[];
+  periodLabel: string;
+  fileName: string;
+  workerName?: string;
+}) {
+  const wb = await buildTripsExcelWorkbook(params);
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -536,7 +553,7 @@ export async function exportTripsToStyledExcel(params: {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName;
+  a.download = params.fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
