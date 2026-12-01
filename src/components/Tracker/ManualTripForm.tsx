@@ -7,7 +7,7 @@ import { format, addMonths, subMonths, startOfMonth, endOfMonth } from 'date-fns
 import { ru } from 'date-fns/locale';
 import {
   Plus, List, Ruler, Pencil, Trash2, Check, Wallet, Route, MapPin,
-  Clock, ChevronLeft, ChevronRight, Download, Home, X, Locate, Sparkles, Calendar
+  Clock, ChevronLeft, ChevronRight, Download, Home, X, Locate, Sparkles, Calendar, Hotel
 } from 'lucide-react';
 import type { Point, Trip, Visit } from '../../types';
 import { COST_PER_KM } from '../../types';
@@ -16,7 +16,10 @@ import {
   loadHomeBase,
   saveHomeBase,
   saveTripRoute,
+  loadSavedHotels,
+  saveSavedHotels,
   type HomeBase,
+  type SavedHotel,
 } from '../../lib/tripExcelExport';
 import { MapPointPicker } from '../Map/MapPointPicker';
 
@@ -190,6 +193,174 @@ function HomeBaseModal({
   );
 }
 
+function HotelPickerModal({
+  title,
+  hotels,
+  onSelect,
+  onDeleteHotel,
+  onAddAndSelect,
+  onUseHome,
+  onClose,
+}: {
+  title: string;
+  hotels: SavedHotel[];
+  onSelect: (h: SavedHotel) => void;
+  onDeleteHotel: (id: string) => void;
+  onAddAndSelect: (h: SavedHotel) => void;
+  onUseHome?: () => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
+  const [locating, setLocating] = useState(false);
+
+  const detectGps = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLat(pos.coords.latitude.toFixed(6));
+        setLng(pos.coords.longitude.toFixed(6));
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        alert('Не удалось определить GPS. Введите координаты вручную.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleAdd = () => {
+    const parsedLat = parseFloat(lat.replace(',', '.'));
+    const parsedLng = parseFloat(lng.replace(',', '.'));
+    if (!name.trim()) {
+      alert('Введите название гостиницы');
+      return;
+    }
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
+      alert('Укажите GPS-координаты гостиницы (можно нажать кнопку GPS)');
+      return;
+    }
+    onAddAndSelect({
+      id: `hotel_${Date.now()}`,
+      name: name.trim(),
+      address: address.trim() || undefined,
+      lat: parsedLat,
+      lng: parsedLng,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[2000] flex items-center justify-center p-3">
+      <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
+          <h3 className="font-bold text-gray-900 text-sm flex items-center gap-1.5">
+            <Hotel size={16} className="text-indigo-600" /> {title}
+          </h3>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 cursor-pointer">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-4 overflow-y-auto space-y-4">
+          {onUseHome && (
+            <button
+              type="button"
+              onClick={onUseHome}
+              className="w-full py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Home size={14} /> Выезд из дома (Мой дом)
+            </button>
+          )}
+
+          {hotels.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-gray-500 uppercase">Сохранённые гостиницы</div>
+              {hotels.map((h) => (
+                <div key={h.id} className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-xl p-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(h)}
+                    className="flex-1 text-left min-w-0 cursor-pointer"
+                  >
+                    <div className="text-xs font-bold text-gray-900 truncate">{h.name}</div>
+                    <div className="text-[10px] text-gray-500 font-mono">
+                      {h.lat.toFixed(5)}, {h.lng.toFixed(5)}{h.address ? ` · ${h.address}` : ''}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteHotel(h.id)}
+                    className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg cursor-pointer"
+                    title="Удалить из списка"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="border-t border-gray-100 pt-3 space-y-2.5">
+            <div className="text-[11px] font-bold text-gray-500 uppercase">Добавить новую гостиницу</div>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Название (напр. Гостиница Гулистан)"
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
+            />
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Адрес / город (необязательно)"
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                placeholder="Широта (40.4913)"
+                className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
+                placeholder="Долгота (68.7771)"
+                className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={detectGps}
+              disabled={locating}
+              className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Locate size={14} className={locating ? 'animate-pulse' : ''} />
+              {locating ? 'Определение GPS...' : 'Взять мои текущие GPS-координаты'}
+            </button>
+            <button
+              type="button"
+              onClick={handleAdd}
+              className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Сохранить и выбрать гостиницу
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ManualTripForm() {
   const { user } = useAuthStore();
   const { data: points = [] } = useAllPoints(true);
@@ -208,6 +379,10 @@ export function ManualTripForm() {
   const [distanceKm, setDistanceKm] = useState('');
   const [selectedStops, setSelectedStops] = useState<Point[]>([]);
   const [returnHome, setReturnHome] = useState(true);
+  const [savedHotels, setSavedHotels] = useState<SavedHotel[]>(() => loadSavedHotels());
+  const [startHotel, setStartHotel] = useState<SavedHotel | null>(null);
+  const [endHotel, setEndHotel] = useState<SavedHotel | null>(null);
+  const [hotelPickerTarget, setHotelPickerTarget] = useState<'start' | 'end' | null>(null);
   const [showPointPicker, setShowPointPicker] = useState(false);
   const [loadingVisits, setLoadingVisits] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -403,14 +578,18 @@ export function ManualTripForm() {
     if (error) {
       alert(`Ошибка сохранения: ${error.message}`);
     } else {
-      if (inserted?.id && selectedStops.length > 0) {
+      if (inserted?.id && (selectedStops.length > 0 || startHotel || endHotel)) {
         saveTripRoute(inserted.id, {
           pointIds: selectedStops.map((p) => p.id),
-          returnHome,
+          returnHome: endHotel ? false : returnHome,
+          startHotel,
+          endHotel,
         });
       }
       setDistanceKm('');
       setSelectedStops([]);
+      setStartHotel(null);
+      setEndHotel(null);
       setMonthValue(date.slice(0, 7));
       setPeriodMode('month');
       setActiveTab('list');
@@ -626,9 +805,26 @@ export function ManualTripForm() {
                   {/* Route Chain Pills */}
                   <div className="p-3 bg-gray-50 rounded-xl border border-gray-200/80 space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-gray-200 rounded-lg font-semibold text-gray-700">
-                        <Home size={11} className="text-blue-600" /> {homeBase.name}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHotelPickerTarget('start')}
+                        title="Нажмите, чтобы выбрать выезд из гостиницы"
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold border cursor-pointer transition-colors ${
+                          startHotel
+                            ? 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+                            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
+                        }`}
+                      >
+                        {startHotel ? (
+                          <>
+                            <Hotel size={11} className="text-indigo-600" /> {startHotel.name}
+                          </>
+                        ) : (
+                          <>
+                            <Home size={11} className="text-blue-600" /> {homeBase.name}
+                          </>
+                        )}
+                      </button>
 
                       {selectedStops.map((pt, idx) => (
                         <span
@@ -647,27 +843,52 @@ export function ManualTripForm() {
                         </span>
                       ))}
 
-                      {returnHome && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-gray-200 rounded-lg font-semibold text-gray-700">
-                          → <Home size={11} className="text-blue-600" /> {homeBase.name}
+                      {endHotel ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-indigo-50 border border-indigo-200 rounded-lg font-semibold text-indigo-800">
+                          → <Hotel size={11} className="text-indigo-600" /> {endHotel.name}
+                          <button
+                            type="button"
+                            onClick={() => setEndHotel(null)}
+                            className="p-0.5 hover:bg-indigo-100 rounded text-indigo-500 cursor-pointer"
+                          >
+                            <X size={11} />
+                          </button>
                         </span>
+                      ) : (
+                        returnHome && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-gray-200 rounded-lg font-semibold text-gray-700">
+                            → <Home size={11} className="text-blue-600" /> {homeBase.name}
+                          </span>
+                        )
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowPointPicker(true)}
-                        className="px-3 py-1.5 bg-white border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-50 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus size={13} /> Добавить точку
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setShowPointPicker(true)}
+                          className="px-2.5 py-1.5 bg-white border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-50 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus size={13} /> Точка
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHotelPickerTarget('end')}
+                          className="px-2.5 py-1.5 bg-white border border-indigo-200 text-indigo-700 rounded-lg text-xs font-semibold hover:bg-indigo-50 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Hotel size={13} /> Ночёвка (гостиница)
+                        </button>
+                      </div>
 
                       <label className="flex items-center gap-1.5 text-[11px] text-gray-600 font-medium cursor-pointer select-none">
                         <input
                           type="checkbox"
-                          checked={returnHome}
-                          onChange={(e) => setReturnHome(e.target.checked)}
+                          checked={!endHotel && returnHome}
+                          onChange={(e) => {
+                            setReturnHome(e.target.checked);
+                            if (e.target.checked) setEndHotel(null);
+                          }}
                           className="rounded border-gray-300 text-blue-600"
                         />
                         Возврат домой
@@ -993,6 +1214,49 @@ export function ManualTripForm() {
             setShowPointPicker(false);
           }}
           onClose={() => setShowPointPicker(false)}
+        />
+      )}
+
+      {/* Hotel Start/End Picker Modal */}
+      {hotelPickerTarget && (
+        <HotelPickerModal
+          title={hotelPickerTarget === 'start' ? 'Откуда выезд (Дом или Гостиница)' : 'Место ночёвки (Гостиница)'}
+          hotels={savedHotels}
+          onUseHome={
+            hotelPickerTarget === 'start'
+              ? () => {
+                  setStartHotel(null);
+                  setHotelPickerTarget(null);
+                }
+              : undefined
+          }
+          onSelect={(h) => {
+            if (hotelPickerTarget === 'start') {
+              setStartHotel(h);
+            } else {
+              setEndHotel(h);
+              setReturnHome(false);
+            }
+            setHotelPickerTarget(null);
+          }}
+          onDeleteHotel={(id) => {
+            const next = savedHotels.filter((h) => h.id !== id);
+            setSavedHotels(next);
+            saveSavedHotels(next);
+          }}
+          onAddAndSelect={(h) => {
+            const next = [h, ...savedHotels];
+            setSavedHotels(next);
+            saveSavedHotels(next);
+            if (hotelPickerTarget === 'start') {
+              setStartHotel(h);
+            } else {
+              setEndHotel(h);
+              setReturnHome(false);
+            }
+            setHotelPickerTarget(null);
+          }}
+          onClose={() => setHotelPickerTarget(null)}
         />
       )}
     </div>

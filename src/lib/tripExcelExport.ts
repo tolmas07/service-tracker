@@ -10,13 +10,39 @@ export interface HomeBase {
   lng: number;
 }
 
+export interface SavedHotel {
+  id: string;
+  name: string;
+  address?: string;
+  lat: number;
+  lng: number;
+}
+
 export interface SavedTripRoute {
   pointIds: string[];
   returnHome: boolean;
+  startHotel?: SavedHotel | null;
+  endHotel?: SavedHotel | null;
 }
 
 const HOME_STORAGE_KEY = 'uzmulk_home_base_v1';
 const TRIP_ROUTES_STORAGE_KEY = 'uzmulk_trip_routes_v1';
+const HOTELS_STORAGE_KEY = 'uzmulk_saved_hotels_v1';
+
+export function loadSavedHotels(): SavedHotel[] {
+  try {
+    const raw = localStorage.getItem(HOTELS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedHotels(hotels: SavedHotel[]) {
+  try {
+    localStorage.setItem(HOTELS_STORAGE_KEY, JSON.stringify(hotels));
+  } catch {}
+}
 
 export const DEFAULT_HOME_BASE: HomeBase = {
   name: 'Uy',
@@ -230,7 +256,16 @@ export async function exportTripsToStyledExcel(params: {
     let returnHome = true;
 
     const saved = savedRoutes[trip.id];
-    if (saved && saved.pointIds.length > 0) {
+    const hotelToStop = (h: SavedHotel): StopNode => ({
+      name: /^гостиниц|hotel|mehmonxona|мехмонхона/i.test(h.name) ? h.name : `Гостиница: ${h.name}`,
+      region: detectRegion(h.name, h.address || ''),
+      address: h.address || 'Гостиница (ночёвка)',
+      lat: h.lat,
+      lng: h.lng,
+      coords: `${Number(h.lat).toFixed(6)}, ${Number(h.lng).toFixed(6)}`,
+    });
+
+    if (saved && (saved.pointIds.length > 0 || saved.startHotel || saved.endHotel)) {
       stopPoints = saved.pointIds
         .map((id) => pointsById.get(id))
         .filter((p): p is Point => !!p);
@@ -247,15 +282,20 @@ export async function exportTripsToStyledExcel(params: {
       }
     }
 
-    // Build stop chain: Home -> Stop 1 -> Stop 2 -> ... -> Home
-    const chain: StopNode[] = [homeNode];
+    // Build stop chain: Start (Home or Hotel) -> Stop 1 -> Stop 2 -> ... -> End (Hotel or Home)
+    const startNode = saved?.startHotel ? hotelToStop(saved.startHotel) : homeNode;
+    const chain: StopNode[] = [startNode];
     if (stopPoints.length > 0) {
       for (const pt of stopPoints) {
         chain.push(pointToStop(pt));
       }
-      if (returnHome) {
+      if (saved?.endHotel) {
+        chain.push(hotelToStop(saved.endHotel));
+      } else if (returnHome) {
         chain.push(homeNode);
       }
+    } else if (saved?.endHotel) {
+      chain.push(hotelToStop(saved.endHotel));
     } else {
       // No visits or stops recorded for this day: single placeholder leg
       chain.push({
