@@ -68,7 +68,6 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
   const [expenseTime, setExpenseTime] = useState(initial?.expense_time || format(new Date(), 'HH:mm'));
   const [category, setCategory] = useState<ExpenseCategory>(initial?.category || 'lunch');
   const [amountStr, setAmountStr] = useState(initial ? String(initial.amount_uzs) : '');
-  const [placeName, setPlaceName] = useState(initial?.place_name || '');
   const [existingPhotoPath, setExistingPhotoPath] = useState<string | null>(initial?.photo_path || null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(
@@ -103,7 +102,6 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
       if (parsed.expense_date) setExpenseDate(parsed.expense_date);
       if (parsed.expense_time) setExpenseTime(parsed.expense_time);
       if (parsed.category) setCategory(parsed.category);
-      if (parsed.place_name && !placeName) setPlaceName(parsed.place_name);
 
       setOcrRan(true);
       const sourceLabel =
@@ -169,9 +167,9 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
         expense_time: expenseTime,
         category,
         amount_uzs: amount,
-        place_name: placeName.trim(),
+        place_name: '',
         notes: '',
-        photo_path: photoPath,
+        photo_path: photoPath || null,
         ocr_verified: ocrRan ? verified : true,
       });
       onClose();
@@ -199,183 +197,173 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
           </button>
         </div>
 
-        {/* Scrollable Body (min-h-0 is critical for iOS Safari flex scroll!) */}
-        <form id="expense-form" onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
-          {/* Receipt Photo + Auto-OCR */}
-          <div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={scanning}
-              onClick={() => fileRef.current?.click()}
-              className="w-full py-2.5 px-3 border-2 border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 rounded-xl text-blue-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {scanning ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  {scanPct === 0 ? 'Загрузка словаря (1-й раз)...' : `Сканирование... ${scanPct}%`}
-                </>
-              ) : (
-                <>
-                  <Camera size={15} />
-                  {previewUrl ? 'Заменить фото чека' : 'Сфотографировать / загрузить чек'}
-                </>
-              )}
-            </button>
+        {/* Form wraps both scrollable body and sticky footer so Submit works 100% on iOS Safari & Android */}
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 flex flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
+            {/* Receipt Photo + Auto-OCR (Optional) */}
+            <div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => fileRef.current?.click()}
+                className="w-full py-2.5 px-3 border-2 border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 rounded-xl text-blue-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {scanning ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    {scanPct < 25 ? 'Чтение чека...' : `Сканирование... ${scanPct}%`}
+                  </>
+                ) : (
+                  <>
+                    <Camera size={15} />
+                    {previewUrl ? 'Заменить фото чека' : 'Фото чека (необязательно)'}
+                  </>
+                )}
+              </button>
 
-            {previewUrl && (
-              <div className="mt-2 relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
-                <img
-                  src={previewUrl}
-                  alt="Фото чека"
-                  className="w-full max-h-32 object-contain"
+              {previewUrl && (
+                <div className="mt-2 relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+                  <img
+                    src={previewUrl}
+                    alt="Фото чека"
+                    className="w-full max-h-32 object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewUrl(null);
+                      setSelectedFile(null);
+                      setExistingPhotoPath(null);
+                      setOcrRan(false);
+                      setOcrNote('');
+                      setVerified(false);
+                    }}
+                    className="absolute top-1.5 right-1.5 p-1 bg-black/60 text-white rounded-full hover:bg-black/80 cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Mandatory OCR Verification Banner (only when photo was scanned) */}
+            {ocrRan && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-2">
+                <div className="flex items-start gap-2 text-xs text-amber-900">
+                  <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold">Проверьте данные автосканера!</div>
+                    <div className="text-[11px] text-amber-800 mt-0.5">{ocrNote}</div>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-amber-950 bg-white/90 rounded-lg px-2.5 py-2 border border-amber-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={verified}
+                    onChange={(e) => setVerified(e.target.checked)}
+                    className="w-4 h-4 rounded border-amber-400 text-blue-600 shrink-0"
+                  />
+                  <span>Проверил(а) дату, сумму и тип — всё верно</span>
+                </label>
+              </div>
+            )}
+
+            {/* Category pills */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = category === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCategory(opt.id)}
+                    className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                    }`}
+                  >
+                    <Icon size={12} />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Amount */}
+            <div>
+              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                Сумма (сум) *
+              </label>
+              <input
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                placeholder="Например: 85000"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-base font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+
+            {/* Date & Time */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">Дата *</label>
+                <input
+                  type="date"
+                  required
+                  value={expenseDate}
+                  onChange={(e) => setExpenseDate(e.target.value)}
+                  className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewUrl(null);
-                    setSelectedFile(null);
-                    setExistingPhotoPath(null);
-                  }}
-                  className="absolute top-1.5 right-1.5 p-1 bg-black/60 text-white rounded-full hover:bg-black/80 cursor-pointer"
-                >
-                  <X size={13} />
-                </button>
+              </div>
+              <div className="min-w-0">
+                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">Время</label>
+                <input
+                  type="time"
+                  value={expenseTime}
+                  onChange={(e) => setExpenseTime(e.target.value)}
+                  className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
+                />
+              </div>
+            </div>
+
+            {err && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3 py-2 text-xs">
+                {err}
               </div>
             )}
           </div>
 
-          {/* Mandatory OCR Verification Banner */}
-          {ocrRan && (
-            <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-2">
-              <div className="flex items-start gap-2 text-xs text-amber-900">
-                <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold">Проверьте данные автосканера!</div>
-                  <div className="text-[11px] text-amber-800 mt-0.5">{ocrNote}</div>
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-amber-950 bg-white/90 rounded-lg px-2.5 py-2 border border-amber-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={verified}
-                  onChange={(e) => setVerified(e.target.checked)}
-                  className="w-4 h-4 rounded border-amber-400 text-blue-600 shrink-0"
-                />
-                <span>Проверил(а) дату, сумму и тип — всё верно</span>
-              </label>
-            </div>
-          )}
-
-          {/* Category pills */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {CATEGORY_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
-              const active = category === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setCategory(opt.id)}
-                  className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                      : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-                  }`}
-                >
-                  <Icon size={12} />
-                  {opt.label}
-                </button>
-              );
-            })}
+          {/* Sticky Footer (always visible on iPhone!) */}
+          <div className="px-4 py-3 border-t border-gray-100 bg-white flex gap-2 shrink-0 safe-bottom">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              disabled={saving || scanning || (ocrRan && !verified)}
+              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <CheckCircle2 size={14} />
+              {saving ? 'Сохранение...' : ocrRan ? 'Подтвердить' : 'Сохранить'}
+            </button>
           </div>
-
-          {/* Amount */}
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-              Сумма (сум) *
-            </label>
-            <input
-              type="number"
-              inputMode="numeric"
-              required
-              min={1}
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              placeholder="Например: 85000"
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-base font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-          </div>
-
-          {/* Date & Time */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="min-w-0">
-              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">Дата *</label>
-              <input
-                type="date"
-                required
-                value={expenseDate}
-                onChange={(e) => setExpenseDate(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
-              />
-            </div>
-            <div className="min-w-0">
-              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">Время</label>
-              <input
-                type="time"
-                value={expenseTime}
-                onChange={(e) => setExpenseTime(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
-              />
-            </div>
-          </div>
-
-          {/* Optional Place */}
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-              Место (необязательно)
-            </label>
-            <input
-              type="text"
-              value={placeName}
-              onChange={(e) => setPlaceName(e.target.value)}
-              placeholder="Гостиница / кафе"
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {err && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-3 py-2 text-xs">
-              {err}
-            </div>
-          )}
         </form>
-
-        {/* Sticky Footer (always visible on iPhone!) */}
-        <div className="px-4 py-3 border-t border-gray-100 bg-white flex gap-2 shrink-0 safe-bottom">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
-          >
-            Отмена
-          </button>
-          <button
-            type="submit"
-            form="expense-form"
-            disabled={saving || scanning || (ocrRan && !verified)}
-            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <CheckCircle2 size={14} />
-            {saving ? 'Сохранение...' : ocrRan ? 'Подтвердить' : 'Сохранить'}
-          </button>
-        </div>
       </div>
     </div>,
     document.body
@@ -671,11 +659,6 @@ export function ExpensesPage() {
                     <div className="text-sm font-bold text-gray-900 mt-1">
                       {formatUzs(item.amount_uzs)}
                     </div>
-                    {(item.place_name || item.notes) && (
-                      <div className="text-[11px] text-gray-500 truncate mt-0.5">
-                        {[item.place_name, item.notes].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
