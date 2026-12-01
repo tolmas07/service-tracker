@@ -25,54 +25,61 @@ export interface SavedTripRoute {
   endHotel?: SavedHotel | null;
 }
 
-const HOME_STORAGE_KEY = 'uzmulk_home_base_v1';
+const LEGACY_HOME_STORAGE_KEY = 'uzmulk_home_base_v1';
 const TRIP_ROUTES_STORAGE_KEY = 'uzmulk_trip_routes_v1';
-const HOTELS_STORAGE_KEY = 'uzmulk_saved_hotels_v1';
+const TOLMAS_USER_ID = '2037a0a6-c1c7-436a-8892-83165fa3215c';
 
-export function loadSavedHotels(): SavedHotel[] {
+export function loadSavedHotels(userId?: string): SavedHotel[] {
+  if (!userId) return [];
   try {
-    const raw = localStorage.getItem(HOTELS_STORAGE_KEY);
+    const raw = localStorage.getItem(`uzmulk_saved_hotels_v2_${userId}`);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 }
 
-export function saveSavedHotels(hotels: SavedHotel[]) {
+export function saveSavedHotels(hotels: SavedHotel[], userId?: string) {
+  if (!userId) return;
   try {
-    localStorage.setItem(HOTELS_STORAGE_KEY, JSON.stringify(hotels));
+    localStorage.setItem(`uzmulk_saved_hotels_v2_${userId}`, JSON.stringify(hotels));
   } catch {}
 }
 
 export const DEFAULT_HOME_BASE: HomeBase = {
   name: 'Uy',
-  region: 'Samarqand',
-  address: 'Ziyolilar 6-uy',
-  lat: 39.67123,
-  lng: 66.84729,
+  region: '',
+  address: '',
+  lat: 0,
+  lng: 0,
 };
 
-export function loadHomeBase(): HomeBase {
+export function loadHomeBase(userId?: string): HomeBase {
+  if (!userId) return DEFAULT_HOME_BASE;
   try {
-    const raw = localStorage.getItem(HOME_STORAGE_KEY);
+    let raw = localStorage.getItem(`uzmulk_home_base_v2_${userId}`);
+    if (!raw && userId === TOLMAS_USER_ID) {
+      raw = localStorage.getItem(LEGACY_HOME_STORAGE_KEY);
+    }
     if (!raw) return DEFAULT_HOME_BASE;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.name === 'string') {
       return {
         name: parsed.name || DEFAULT_HOME_BASE.name,
-        region: parsed.region || DEFAULT_HOME_BASE.region,
-        address: parsed.address || DEFAULT_HOME_BASE.address,
-        lat: Number.isFinite(Number(parsed.lat)) ? Number(parsed.lat) : DEFAULT_HOME_BASE.lat,
-        lng: Number.isFinite(Number(parsed.lng)) ? Number(parsed.lng) : DEFAULT_HOME_BASE.lng,
+        region: parsed.region || '',
+        address: parsed.address || '',
+        lat: Number.isFinite(Number(parsed.lat)) ? Number(parsed.lat) : 0,
+        lng: Number.isFinite(Number(parsed.lng)) ? Number(parsed.lng) : 0,
       };
     }
   } catch {}
   return DEFAULT_HOME_BASE;
 }
 
-export function saveHomeBase(home: HomeBase) {
+export function saveHomeBase(home: HomeBase, userId?: string) {
+  if (!userId) return;
   try {
-    localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(home));
+    localStorage.setItem(`uzmulk_home_base_v2_${userId}`, JSON.stringify(home));
   } catch {}
 }
 
@@ -209,7 +216,7 @@ export async function exportTripsToStyledExcel(params: {
     views: [{ state: 'frozen', ySplit: 4 }],
   });
 
-  const homeNode = homeToStop(loadHomeBase());
+  const homeNode = homeToStop(loadHomeBase(trips[0]?.worker_id));
   const savedRoutes = loadAllTripRoutes();
   const pointsById = new Map(points.map((p) => [p.id, p]));
 

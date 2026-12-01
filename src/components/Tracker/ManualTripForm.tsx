@@ -34,10 +34,12 @@ function formatDuration(seconds?: number): string | null {
 
 function HomeBaseModal({
   home,
+  userId,
   onSave,
   onClose,
 }: {
   home: HomeBase;
+  userId?: string;
   onSave: (next: HomeBase) => void;
   onClose: () => void;
 }) {
@@ -81,7 +83,7 @@ function HomeBaseModal({
       lat,
       lng,
     };
-    saveHomeBase(next);
+    saveHomeBase(next, userId);
     onSave(next);
     onClose();
   };
@@ -367,8 +369,8 @@ export function ManualTripForm() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'new' | 'list'>('new');
 
-  // Home base state
-  const [homeBase, setHomeBase] = useState<HomeBase>(() => loadHomeBase());
+  // Home base state (strictly per user account)
+  const [homeBase, setHomeBase] = useState<HomeBase>(() => loadHomeBase(user?.id));
   const [showHomeModal, setShowHomeModal] = useState(false);
 
   // Form State
@@ -379,7 +381,7 @@ export function ManualTripForm() {
   const [distanceKm, setDistanceKm] = useState('');
   const [selectedStops, setSelectedStops] = useState<Point[]>([]);
   const [returnHome, setReturnHome] = useState(true);
-  const [savedHotels, setSavedHotels] = useState<SavedHotel[]>(() => loadSavedHotels());
+  const [savedHotels, setSavedHotels] = useState<SavedHotel[]>(() => loadSavedHotels(user?.id));
   const [startHotel, setStartHotel] = useState<SavedHotel | null>(null);
   const [endHotel, setEndHotel] = useState<SavedHotel | null>(null);
   const [editStartHotel, setEditStartHotel] = useState<SavedHotel | null>(null);
@@ -1243,6 +1245,7 @@ export function ManualTripForm() {
       {showHomeModal && (
         <HomeBaseModal
           home={homeBase}
+          userId={user?.id}
           onSave={setHomeBase}
           onClose={() => setShowHomeModal(false)}
         />
@@ -1289,12 +1292,12 @@ export function ManualTripForm() {
           onDeleteHotel={(id) => {
             const next = savedHotels.filter((h) => h.id !== id);
             setSavedHotels(next);
-            saveSavedHotels(next);
+            saveSavedHotels(next, user?.id);
           }}
           onAddAndSelect={(h) => {
             const next = [h, ...savedHotels];
             setSavedHotels(next);
-            saveSavedHotels(next);
+            saveSavedHotels(next, user?.id);
             if (hotelPickerTarget === 'start') setStartHotel(h);
             else if (hotelPickerTarget === 'editStart') setEditStartHotel(h);
             else if (hotelPickerTarget === 'end') {

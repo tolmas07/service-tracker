@@ -148,7 +148,7 @@ export function MapView() {
   const [flyTo, setFlyTo] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const userPosRef = useRef<[number, number] | null>(null);
-  const homeBase = useMemo(() => loadHomeBase(), []);
+  const homeBase = useMemo(() => loadHomeBase(user?.id), [user?.id]);
   const [filter, setFilter] = useState<MapFilter>('all');
 
   // Route builder state
@@ -357,8 +357,8 @@ export function MapView() {
         <UserPositionMarker onPosition={handleUserPos} />
         <FlyTo position={flyTo} />
 
-        {/* Home Base glowing marker (visible only for worker accounts) */}
-        {isWorker && Number.isFinite(homeBase.lat) && Number.isFinite(homeBase.lng) && (
+        {/* Home Base glowing marker (visible only for worker who has set their own home) */}
+        {isWorker && homeBase.lat !== 0 && homeBase.lng !== 0 && Number.isFinite(homeBase.lat) && Number.isFinite(homeBase.lng) && (
           <Marker position={[homeBase.lat, homeBase.lng]} icon={homeIcon} zIndexOffset={500}>
             <Popup maxWidth={250} minWidth={200}>
               <div className="p-1">
