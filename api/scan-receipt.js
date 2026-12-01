@@ -33,12 +33,16 @@ export default async function handler(req, res) {
   "place_name": "название заведения/гостиницы" (коротко, до 50 символов, или "")
 }`;
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const endpoints = [
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent`,
+      `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent`,
+    ];
     let data = null;
-    let lastStatus = 0;
+    const errors = [];
 
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    for (const url of endpoints) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12000);
 
@@ -70,15 +74,16 @@ export default async function handler(req, res) {
         }),
       });
       clearTimeout(timer);
-      lastStatus = resp.status;
       if (resp.ok) {
         data = await resp.json();
         break;
       }
+      const errBody = await resp.text().catch(() => '');
+      errors.push(`${resp.status}:${errBody.slice(0, 120)}`);
     }
 
     if (!data) {
-      return res.status(200).json({ available: false, error: `Gemini HTTP ${lastStatus}` });
+      return res.status(200).json({ available: false, error: errors.join(' | ') });
     }
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const jsonStr = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
