@@ -801,12 +801,12 @@ export function ManualTripForm() {
                     <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                       Точки за день (для Excel)
                     </label>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={loadStopsFromDayPlan}
                         disabled={loadingVisits}
-                        className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                        className="whitespace-nowrap text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
                       >
                         <Calendar size={12} /> Из Плана
                       </button>
@@ -814,7 +814,7 @@ export function ManualTripForm() {
                         type="button"
                         onClick={loadStopsFromDayVisits}
                         disabled={loadingVisits}
-                        className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                        className="whitespace-nowrap text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
                       >
                         <Sparkles size={12} /> {loadingVisits ? 'Поиск...' : 'Из визитов'}
                       </button>

@@ -206,7 +206,7 @@ export function HistoryPage() {
 
           {/* Collapsible Filter Chips */}
           {showFilters && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {([
                 { id: 'all', label: 'Все' },
                 { id: 'month', label: 'Этот месяц' },

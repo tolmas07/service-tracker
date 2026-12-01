@@ -186,7 +186,7 @@ export function SuppliesPage() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(
               [
                 { k: 'all', l: `Все (${counts.total})` },
