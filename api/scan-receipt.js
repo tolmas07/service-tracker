@@ -33,41 +33,53 @@ export default async function handler(req, res) {
   "place_name": "название заведения/гостиницы" (коротко, до 50 символов, или "")
 }`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    let data = null;
+    let lastStatus = 0;
 
-    const resp = await fetch(url, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType: mimeType || 'image/jpeg',
-                  data: imageBase64,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
+    for (const model of models) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-    });
-    clearTimeout(timer);
-
-    if (!resp.ok) {
-      return res.status(200).json({ available: false, error: `Gemini HTTP ${resp.status}` });
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType: mimeType || 'image/jpeg',
+                    data: imageBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+      clearTimeout(timer);
+      lastStatus = resp.status;
+      if (resp.ok) {
+        data = await resp.json();
+        break;
+      }
     }
 
-    const data = await resp.json();
+    if (!data) {
+      return res.status(200).json({ available: false, error: `Gemini HTTP ${lastStatus}` });
+    }
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const jsonStr = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
     const parsed = JSON.parse(jsonStr);
