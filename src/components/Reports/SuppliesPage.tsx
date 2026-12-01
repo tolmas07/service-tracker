@@ -12,6 +12,9 @@ import {
   Wifi,
 } from 'lucide-react';
 import { usePoints } from '../../hooks/usePoints';
+import { useAuthStore } from '../../stores/authStore';
+import { useManagerStore } from '../../stores/managerStore';
+import { useWorkers } from '../../hooks/useSchedulePlans';
 import type { Point } from '../../types';
 
 type SupplyFilter = 'all' | 'critical' | 'warning' | 'ok' | 'unknown';
@@ -37,7 +40,18 @@ function isOnline(lastSeen?: string | null): boolean {
 }
 
 export function SuppliesPage() {
-  const { data: points = [], isLoading } = usePoints();
+  const user = useAuthStore((s) => s.user);
+  const isManager = user?.role === 'manager';
+  const { selectedWorker, setSelectedWorker } = useManagerStore();
+  const { data: workers = [] } = useWorkers();
+  const { data: rawPoints = [], isLoading } = usePoints();
+  const points = useMemo(
+    () =>
+      isManager && selectedWorker !== 'all'
+        ? rawPoints.filter((p) => p.worker_id === selectedWorker)
+        : rawPoints,
+    [isManager, selectedWorker, rawPoints]
+  );
   const [filter, setFilter] = useState<SupplyFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -110,16 +124,35 @@ export function SuppliesPage() {
             </p>
           </div>
 
-          {urgentPoints.length > 0 && (
-            <button
-              type="button"
-              onClick={openUrgentRoute}
-              className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-            >
-              <Route size={14} />
-              Маршрут по срочным ({Math.min(urgentPoints.length, 10)})
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            {isManager && workers.length > 0 && (
+              <select
+                value={selectedWorker}
+                onChange={(e) => setSelectedWorker(e.target.value)}
+                className="px-2.5 py-2 bg-white border border-gray-200 rounded-xl text-xs font-medium text-gray-700 outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Все инженеры ({workers.filter((w) => w.role === 'worker').length})</option>
+                {workers
+                  .filter((w) => w.role === 'worker')
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.full_name}
+                    </option>
+                  ))}
+              </select>
+            )}
+
+            {urgentPoints.length > 0 && (
+              <button
+                type="button"
+                onClick={openUrgentRoute}
+                className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <Route size={14} />
+                Маршрут по срочным ({Math.min(urgentPoints.length, 10)})
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Summary KPI Cards */}
