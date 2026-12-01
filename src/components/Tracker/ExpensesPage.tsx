@@ -106,13 +106,19 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
       if (parsed.place_name && !placeName) setPlaceName(parsed.place_name);
 
       setOcrRan(true);
+      const sourceLabel =
+        parsed.source === 'soliq_qr'
+          ? '✓ По QR-коду Soliq (точно)'
+          : parsed.source === 'ai_vision'
+          ? '✓ AI-распознавание'
+          : 'Распознано по фото';
       if (parsed.amount_uzs != null) {
         setOcrNote(
-          `Распознано: ${formatUzs(parsed.amount_uzs)} · ${parsed.expense_date} ${parsed.expense_time} (${EXPENSE_CATEGORY_LABELS[parsed.category]}). Проверьте точность!`
+          `${sourceLabel}: ${formatUzs(parsed.amount_uzs)} · ${parsed.expense_date} ${parsed.expense_time} (${EXPENSE_CATEGORY_LABELS[parsed.category]}). Проверьте точность!`
         );
       } else {
         setOcrNote(
-          'Сумма на чеке не распозналась чётко (размыто или нестандартный шрифт). Введите сумму вручную и проверьте дату.'
+          'Сумма на чеке не распозналась чётко (размыто или нет QR-кода). Введите сумму вручную и проверьте дату.'
         );
       }
     } catch {
