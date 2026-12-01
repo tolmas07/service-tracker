@@ -15,7 +15,7 @@ const EditVisitPage = lazy(() => import('./components/Visits/EditVisitPage').the
 const PointDetailPage = lazy(() => import('./components/Points/PointDetailPage').then((m) => ({ default: m.PointDetailPage })));
 const ManagerDashboard = lazy(() => import('./components/Layout/ManagerDashboard').then((m) => ({ default: m.ManagerDashboard })));
 const ManagerVisitsPage = lazy(() => import('./components/Layout/ManagerVisitsPage').then((m) => ({ default: m.ManagerVisitsPage })));
-const ManualTripForm = lazy(() => import('./components/Tracker/ManualTripForm').then((m) => ({ default: m.ManualTripForm })));
+const TripsHubPage = lazy(() => import('./components/Tracker/TripsHubPage').then((m) => ({ default: m.TripsHubPage })));
 const PrintersHubPage = lazy(() => import('./components/Reports/PrintersHubPage').then((m) => ({ default: m.PrintersHubPage })));
 const PlanPage = lazy(() => import('./components/Plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 
@@ -145,7 +145,7 @@ function App() {
             element={
               <WorkerOnlyRoute>
                 <AppLayout>
-                  <ManualTripForm />
+                  <TripsHubPage />
                 </AppLayout>
               </WorkerOnlyRoute>
             }

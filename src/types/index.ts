@@ -100,6 +100,23 @@ export interface SchedulePlan {
   updated_at: string;
 }
 
+export type ExpenseCategory = 'hotel' | 'breakfast' | 'lunch' | 'dinner' | 'other';
+
+export interface Expense {
+  id: string;
+  worker_id: string;
+  expense_date: string; // YYYY-MM-DD
+  expense_time: string; // HH:MM
+  category: ExpenseCategory;
+  amount_uzs: number;
+  place_name: string;
+  notes: string;
+  photo_path?: string | null;
+  ocr_verified: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TripStats {
   distanceM: number;
   distanceKm: number;
