@@ -39,6 +39,12 @@ export interface Trip {
   total_distance_m: number;
   total_duration_s: number;
   compensation_uzs: number;
+  route_meta?: {
+    pointIds: string[];
+    returnHome: boolean;
+    startHotel?: { id: string; name: string; address?: string; lat: number; lng: number } | null;
+    endHotel?: { id: string; name: string; address?: string; lat: number; lng: number } | null;
+  } | null;
   created_at: string;
 }
 

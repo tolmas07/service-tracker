@@ -65,25 +65,24 @@ export async function exportExpensesExcel(
   );
   const totals = computeExpenseTotals(sorted);
 
-  // Sheet 1: Summary & Table
+  // Sheet 1: Summary & Table (clean 6 columns)
   const ws = wb.addWorksheet('Отчёт по чекам');
   ws.columns = [
-    { key: 'num', width: 5 },
-    { key: 'date', width: 13 },
-    { key: 'time', width: 8 },
-    { key: 'cat', width: 15 },
-    { key: 'place', width: 28 },
-    { key: 'amount', width: 16 },
-    { key: 'notes', width: 24 },
+    { key: 'num', width: 6 },
+    { key: 'date', width: 14 },
+    { key: 'time', width: 9 },
+    { key: 'cat', width: 16 },
+    { key: 'place', width: 32 },
+    { key: 'amount', width: 18 },
   ];
 
-  ws.mergeCells('A1:G1');
-  ws.getCell('A1').value = `АВАНСОВЫЙ ОТЧЁТ ПО КОМАНДИРОВОЧНЫМ РАСХОДАМ (ЧЕКИ)`;
+  ws.mergeCells('A1:F1');
+  ws.getCell('A1').value = `ОТЧЁТ ПО КОМАНДИРОВОЧНЫМ РАСХОДАМ (ЧЕКИ)`;
   ws.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
   ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getRow(1).height = 26;
 
-  ws.mergeCells('A2:G2');
+  ws.mergeCells('A2:F2');
   ws.getCell('A2').value = `Сотрудник: ${workerName || '—'}   |   Период: ${periodLabel}   |   Чеков: ${sorted.length}`;
   ws.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
   ws.getCell('A2').alignment = { horizontal: 'center' };
@@ -91,7 +90,6 @@ export async function exportExpensesExcel(
   // Totals strip
   ws.addRow([]);
   const sumRow = ws.addRow([
-    '',
     'Гостиницы:',
     totals.hotel,
     'Питание:',
@@ -99,16 +97,18 @@ export async function exportExpensesExcel(
     'ИТОГО:',
     totals.total,
   ]);
+  sumRow.height = 22;
   sumRow.font = { name: 'Arial', size: 10, bold: true };
-  [3, 5, 7].forEach((col) => {
+  [2, 4, 6].forEach((col) => {
     sumRow.getCell(col).numFmt = '#,##0" сум"';
     sumRow.getCell(col).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+    sumRow.getCell(col).alignment = { horizontal: 'right', vertical: 'middle' };
   });
   ws.addRow([]);
 
   // Table header
-  const headerRow = ws.addRow(['№', 'Дата', 'Время', 'Категория', 'Место / Заведение', 'Сумма (сум)', 'Примечание']);
-  headerRow.height = 22;
+  const headerRow = ws.addRow(['№', 'Дата', 'Время', 'Категория', 'Место / Заведение', 'Сумма (сум)']);
+  headerRow.height = 24;
   headerRow.eachCell((cell) => {
     cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2563EB' } };
@@ -129,8 +129,8 @@ export async function exportExpensesExcel(
       EXPENSE_CATEGORY_LABELS[e.category] || e.category,
       e.place_name || '—',
       e.amount_uzs || 0,
-      e.notes || '',
     ]);
+    r.height = 20;
     r.eachCell((cell, colNum) => {
       cell.font = { name: 'Arial', size: 10 };
       cell.border = {
@@ -152,13 +152,14 @@ export async function exportExpensesExcel(
   });
 
   // Total footer row
-  const footRow = ws.addRow(['', '', '', '', 'ИТОГО ПО ОТЧЁТУ:', totals.total, '']);
+  const footRow = ws.addRow(['', '', '', '', 'ИТОГО ПО ОТЧЁТУ:', totals.total]);
   footRow.height = 24;
   footRow.getCell(5).font = { name: 'Arial', size: 11, bold: true };
   footRow.getCell(5).alignment = { horizontal: 'right', vertical: 'middle' };
   footRow.getCell(6).numFmt = '#,##0" сум"';
   footRow.getCell(6).font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF1E40AF' } };
   footRow.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+  footRow.getCell(6).alignment = { horizontal: 'right', vertical: 'middle' };
 
   // Sheet 2: Embedded Receipt Photos
   const withPhotos = sorted

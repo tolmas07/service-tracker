@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { format, parseISO } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import imageCompression from 'browser-image-compression';
@@ -67,7 +68,6 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
   const [category, setCategory] = useState<ExpenseCategory>(initial?.category || 'lunch');
   const [amountStr, setAmountStr] = useState(initial ? String(initial.amount_uzs) : '');
   const [placeName, setPlaceName] = useState(initial?.place_name || '');
-  const [notes, setNotes] = useState(initial?.notes || '');
   const [existingPhotoPath, setExistingPhotoPath] = useState<string | null>(initial?.photo_path || null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(
@@ -163,7 +163,7 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
         category,
         amount_uzs: amount,
         place_name: placeName.trim(),
-        notes: notes.trim(),
+        notes: '',
         photo_path: photoPath,
         ocr_verified: ocrRan ? verified : true,
       });
@@ -175,12 +175,13 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[2000] flex items-center justify-center p-3">
-      <div className="bg-white rounded-2xl w-full max-w-md max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="font-bold text-gray-900 text-base">
-            {initial ? 'Редактировать чек' : 'Новый расход / чек'}
+  return createPortal(
+    <div className="fixed inset-0 h-[100dvh] bg-black/50 backdrop-blur-sm z-[3000] flex items-end sm:items-center justify-center sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
+        {/* Sticky Header */}
+        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
+          <h3 className="font-bold text-gray-900 text-sm">
+            {initial ? 'Редактировать чек' : 'Новый чек'}
           </h3>
           <button
             type="button"
@@ -191,7 +192,8 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 overflow-y-auto space-y-3.5 flex-1">
+        {/* Scrollable Body (min-h-0 is critical for iOS Safari flex scroll!) */}
+        <form id="expense-form" onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
           {/* Receipt Photo + Auto-OCR */}
           <div>
             <input
@@ -205,17 +207,17 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
               type="button"
               disabled={scanning}
               onClick={() => fileRef.current?.click()}
-              className="w-full py-3 px-4 border-2 border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 rounded-xl text-blue-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full py-2.5 px-3 border-2 border-dashed border-blue-300 bg-blue-50/50 hover:bg-blue-50 rounded-xl text-blue-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               {scanning ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Сканирование чека... {scanPct}%
+                  <Loader2 size={15} className="animate-spin" />
+                  Сканирование... {scanPct}%
                 </>
               ) : (
                 <>
-                  <Camera size={16} />
-                  {previewUrl ? 'Заменить фото чека (автораспознавание)' : 'Загрузить / сфотографировать чек'}
+                  <Camera size={15} />
+                  {previewUrl ? 'Заменить фото чека' : 'Сфотографировать / загрузить чек'}
                 </>
               )}
             </button>
@@ -225,7 +227,7 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
                 <img
                   src={previewUrl}
                   alt="Фото чека"
-                  className="w-full max-h-44 object-contain"
+                  className="w-full max-h-32 object-contain"
                 />
                 <button
                   type="button"
@@ -244,52 +246,47 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
 
           {/* Mandatory OCR Verification Banner */}
           {ocrRan && (
-            <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-2">
               <div className="flex items-start gap-2 text-xs text-amber-900">
-                <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold">Проверьте данные автосканера!</div>
                   <div className="text-[11px] text-amber-800 mt-0.5">{ocrNote}</div>
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-amber-950 bg-white/80 rounded-lg px-2.5 py-2 border border-amber-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-semibold text-amber-950 bg-white/90 rounded-lg px-2.5 py-2 border border-amber-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={verified}
                   onChange={(e) => setVerified(e.target.checked)}
-                  className="w-4 h-4 rounded border-amber-400 text-blue-600"
+                  className="w-4 h-4 rounded border-amber-400 text-blue-600 shrink-0"
                 />
-                Я проверил(а) дату, время, сумму и категорию — всё верно
+                <span>Проверил(а) дату, сумму и тип — всё верно</span>
               </label>
             </div>
           )}
 
           {/* Category pills */}
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-              На что потрачено
-            </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {CATEGORY_OPTIONS.map((opt) => {
-                const Icon = opt.icon;
-                const active = category === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setCategory(opt.id)}
-                    className={`py-2 px-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      active
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-                    }`}
-                  >
-                    <Icon size={13} />
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {CATEGORY_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = category === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCategory(opt.id)}
+                  className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                  }`}
+                >
+                  <Icon size={12} />
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Amount */}
@@ -305,12 +302,12 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               placeholder="Например: 85000"
-              className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-base font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
             />
           </div>
 
           {/* Date & Time */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <div className="min-w-0">
               <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">Дата *</label>
               <input
@@ -318,7 +315,7 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
                 required
                 value={expenseDate}
                 onChange={(e) => setExpenseDate(e.target.value)}
-                className="w-full min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
+                className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
               />
             </div>
             <div className="min-w-0">
@@ -327,34 +324,21 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
                 type="time"
                 value={expenseTime}
                 onChange={(e) => setExpenseTime(e.target.value)}
-                className="w-full min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
+                className="w-full min-w-0 px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 [appearance:none]"
               />
             </div>
           </div>
 
-          {/* Place & Notes */}
+          {/* Optional Place */}
           <div>
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-              Место (кафе / гостиница)
+              Место (необязательно)
             </label>
             <input
               type="text"
               value={placeName}
               onChange={(e) => setPlaceName(e.target.value)}
-              placeholder="Например: Гостиница Гулистан / Ош маркази"
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-              Примечание
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Необязательно"
+              placeholder="Гостиница / кафе"
               className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-blue-500"
             />
           </div>
@@ -364,27 +348,30 @@ function ExpenseModal({ initial, onClose }: ExpenseModalProps) {
               {err}
             </div>
           )}
-
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
-            >
-              Отмена
-            </button>
-            <button
-              type="submit"
-              disabled={saving || scanning || (ocrRan && !verified)}
-              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <CheckCircle2 size={14} />
-              {saving ? 'Сохранение...' : ocrRan ? 'Подтвердить и сохранить' : 'Сохранить'}
-            </button>
-          </div>
         </form>
+
+        {/* Sticky Footer (always visible on iPhone!) */}
+        <div className="px-4 py-3 border-t border-gray-100 bg-white flex gap-2 shrink-0 safe-bottom">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            Отмена
+          </button>
+          <button
+            type="submit"
+            form="expense-form"
+            disabled={saving || scanning || (ocrRan && !verified)}
+            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <CheckCircle2 size={14} />
+            {saving ? 'Сохранение...' : ocrRan ? 'Подтвердить' : 'Сохранить'}
+          </button>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

@@ -560,6 +560,16 @@ export function ManualTripForm() {
     const endedAt = new Date(`${date}T${timeEnd}:00`).toISOString();
     const durationS = Math.max(0, Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000));
 
+    const routeMeta =
+      selectedStops.length > 0 || startHotel || endHotel
+        ? {
+            pointIds: selectedStops.map((p) => p.id),
+            returnHome: endHotel ? false : returnHome,
+            startHotel,
+            endHotel,
+          }
+        : null;
+
     const { data: inserted, error } = await supabase
       .from('trips')
       .insert({
@@ -570,6 +580,7 @@ export function ManualTripForm() {
         total_distance_m: distM,
         total_duration_s: durationS,
         compensation_uzs: compensation,
+        route_meta: routeMeta,
       })
       .select('id')
       .single();
@@ -578,13 +589,8 @@ export function ManualTripForm() {
     if (error) {
       alert(`Ошибка сохранения: ${error.message}`);
     } else {
-      if (inserted?.id && (selectedStops.length > 0 || startHotel || endHotel)) {
-        saveTripRoute(inserted.id, {
-          pointIds: selectedStops.map((p) => p.id),
-          returnHome: endHotel ? false : returnHome,
-          startHotel,
-          endHotel,
-        });
+      if (inserted?.id && routeMeta) {
+        saveTripRoute(inserted.id, routeMeta);
       }
       setDistanceKm('');
       setSelectedStops([]);

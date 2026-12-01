@@ -255,22 +255,25 @@ export async function exportTripsToStyledExcel(params: {
     let stopPoints: Point[] = [];
     let returnHome = true;
 
-    const saved = savedRoutes[trip.id];
+    const saved = trip.route_meta || savedRoutes[trip.id];
     const hotelToStop = (h: SavedHotel): StopNode => ({
-      name: /^гостиниц|hotel|mehmonxona|мехмонхона/i.test(h.name) ? h.name : `Гостиница: ${h.name}`,
+      name: /^mehmonxona|гостиниц|hotel/i.test(h.name) ? h.name : `Mehmonxona: ${h.name}`,
       region: detectRegion(h.name, h.address || ''),
-      address: h.address || 'Гостиница (ночёвка)',
+      address: h.address || 'Mehmonxona',
       lat: h.lat,
       lng: h.lng,
       coords: `${Number(h.lat).toFixed(6)}, ${Number(h.lng).toFixed(6)}`,
     });
 
-    if (saved && (saved.pointIds.length > 0 || saved.startHotel || saved.endHotel)) {
-      stopPoints = saved.pointIds
-        .map((id) => pointsById.get(id))
-        .filter((p): p is Point => !!p);
-      returnHome = saved.returnHome;
-    } else {
+    if (saved) {
+      if (saved.pointIds && saved.pointIds.length > 0) {
+        stopPoints = saved.pointIds
+          .map((id) => pointsById.get(id))
+          .filter((p): p is Point => !!p);
+      }
+      returnHome = saved.endHotel ? false : saved.returnHome;
+    }
+    if (stopPoints.length === 0) {
       const dayVisits = visitsByDay.get(dayKey) || [];
       const seen = new Set<string>();
       for (const v of dayVisits) {
