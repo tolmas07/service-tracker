@@ -265,21 +265,36 @@ export function exportExpensesPdf(
     )
     .join('');
 
-  const photoCards = sorted
+  const photoItems = sorted
     .map((e, idx) => {
       const url = getReceiptPublicUrl(e.photo_path);
-      if (!url) return '';
+      if (!url) return null;
       return `
         <div class="card">
           <div class="card-head">
-            <b>Чек №${idx + 1}</b> · ${escapeHtml(formatDateRu(e.expense_date))} ${escapeHtml(e.expense_time || '')}
-            <br/>${escapeHtml(EXPENSE_CATEGORY_LABELS[e.category])} — <b>${formatUzs(Number(e.amount_uzs) || 0)}</b>
+            <span><b>Чек №${idx + 1}</b> · ${escapeHtml(formatDateRu(e.expense_date))} ${escapeHtml(e.expense_time || '')}</span>
+            <span>${escapeHtml(EXPENSE_CATEGORY_LABELS[e.category])} — <b>${formatUzs(Number(e.amount_uzs) || 0)}</b></span>
           </div>
-          <img src="${url}" alt="Чек №${idx + 1}" />
+          <div class="card-img-wrap">
+            <img src="${url}" alt="Чек №${idx + 1}" />
+          </div>
         </div>`;
     })
-    .filter(Boolean)
-    .join('');
+    .filter((x): x is string => !!x);
+
+  // Pack strictly 6 compact receipts per A4 page (2 cols x 3 rows) so sort order NEVER breaks across pages
+  const photoPagesHtml: string[] = [];
+  for (let i = 0; i < photoItems.length; i += 6) {
+    const chunk = photoItems.slice(i, i + 6).join('');
+    const pageNum = Math.floor(i / 6) + 1;
+    const totalPages = Math.ceil(photoItems.length / 6);
+    photoPagesHtml.push(`
+      <div class="photo-page">
+        <div class="photos-title">Приложенные фото чеков ${totalPages > 1 ? `(${pageNum}/${totalPages})` : ''}</div>
+        <div class="grid">${chunk}</div>
+      </div>`);
+  }
+  const photosSection = photoPagesHtml.join('');
 
   const html = `<!DOCTYPE html>
 <html lang="ru">
@@ -287,8 +302,9 @@ export function exportExpensesPdf(
 <meta charset="utf-8" />
 <title>Отчёт по чекам — ${escapeHtml(periodLabel)}</title>
 <style>
-  @page { size: A4; margin: 12mm; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; padding: 16px; }
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; padding: 14px; }
   h1 { font-size: 16px; margin: 0 0 4px; color: #1e3a8a; }
   .meta { color: #475569; margin-bottom: 12px; font-size: 11px; }
   .kpi { display: flex; gap: 10px; margin-bottom: 14px; }
@@ -299,13 +315,14 @@ export function exportExpensesPdf(
   th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
   th { background: #2563eb; color: #fff; font-size: 11px; }
   .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
-  .note { color: #64748b; font-size: 10px; margin-top: 2px; }
   .total-row td { background: #dbeafe; font-weight: 700; font-size: 12px; }
-  .photos-title { page-break-before: always; font-size: 14px; margin: 0 0 10px; color: #1e3a8a; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; break-inside: avoid; }
-  .card-head { font-size: 10px; margin-bottom: 6px; color: #334155; }
-  .card img { width: 100%; max-height: 360px; object-fit: contain; display: block; background: #f8fafc; border-radius: 4px; }
+  .photo-page { page-break-before: always; break-before: page; }
+  .photos-title { font-size: 13px; font-weight: 700; margin: 0 0 8px; color: #1e3a8a; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; height: 82mm; display: flex; flex-direction: column; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+  .card-head { font-size: 9.5px; line-height: 1.3; margin-bottom: 4px; color: #334155; display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; flex-shrink: 0; }
+  .card-img-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #f8fafc; border-radius: 4px; overflow: hidden; }
+  .card img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; }
   .no-print { margin-bottom: 12px; }
   @media print { .no-print { display: none; } body { padding: 0; } }
 </style>
@@ -334,7 +351,7 @@ export function exportExpensesPdf(
       </tr>
     </tbody>
   </table>
-  ${photoCards ? `<h2 class="photos-title">Приложенные фото чеков</h2><div class="grid">${photoCards}</div>` : ''}
+  ${photosSection}
   <script>
     window.addEventListener('load', () => { setTimeout(() => window.print(), 450); });
   </script>

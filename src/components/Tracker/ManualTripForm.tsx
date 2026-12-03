@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/authStore';
@@ -22,6 +23,8 @@ import {
   type SavedHotel,
 } from '../../lib/tripExcelExport';
 import { MapPointPicker } from '../Map/MapPointPicker';
+import { HotelLocationPicker, parseCoordsOrMapLink } from '../Map/HotelLocationPicker';
+import { detectRegion } from '../../lib/uzbekistanRegions';
 
 function formatDuration(seconds?: number): string | null {
   if (!seconds || seconds <= 0) return null;
@@ -216,7 +219,14 @@ function HotelPickerModal({
   const [address, setAddress] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
+  const [linkInput, setLinkInput] = useState('');
   const [locating, setLocating] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+
+  const parsedLatNum = parseFloat(lat.replace(',', '.'));
+  const parsedLngNum = parseFloat(lng.replace(',', '.'));
+  const hasValidCoords = Number.isFinite(parsedLatNum) && Number.isFinite(parsedLngNum) && parsedLatNum >= 36 && parsedLngNum >= 55;
+  const detectedRegion = hasValidCoords ? detectRegion(name, address, parsedLatNum, parsedLngNum) : null;
 
   const detectGps = () => {
     if (!navigator.geolocation) return;
@@ -229,10 +239,19 @@ function HotelPickerModal({
       },
       () => {
         setLocating(false);
-        alert('Не удалось определить GPS. Введите координаты вручную.');
+        alert('Не удалось определить GPS. Выберите гостиницу на карте или вставьте ссылку.');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
+  };
+
+  const handleLinkPaste = (val: string) => {
+    setLinkInput(val);
+    const parsed = parseCoordsOrMapLink(val);
+    if (parsed) {
+      setLat(parsed.lat.toFixed(6));
+      setLng(parsed.lng.toFixed(6));
+    }
   };
 
   const handleAdd = () => {
@@ -243,7 +262,7 @@ function HotelPickerModal({
       return;
     }
     if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
-      alert('Укажите GPS-координаты гостиницы (можно нажать кнопку GPS)');
+      alert('Укажите локацию гостиницы (на карте, ссылкой Google/Yandex Maps или по GPS)');
       return;
     }
     onAddAndSelect({
@@ -255,111 +274,157 @@ function HotelPickerModal({
     });
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[2000] flex items-center justify-center p-3">
-      <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="font-bold text-gray-900 text-sm flex items-center gap-1.5">
-            <Hotel size={16} className="text-indigo-600" /> {title}
-          </h3>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 cursor-pointer">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="p-4 overflow-y-auto space-y-4">
-          {onUseHome && (
-            <button
-              type="button"
-              onClick={onUseHome}
-              className="w-full py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Home size={14} /> Выезд из дома (Мой дом)
+  return createPortal(
+    <>
+      <div className="fixed inset-0 h-[100dvh] bg-black/50 backdrop-blur-sm z-[3000] flex items-end sm:items-center justify-center sm:p-3">
+        <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+            <h3 className="font-bold text-gray-900 text-sm flex items-center gap-1.5">
+              <Hotel size={16} className="text-indigo-600" /> {title}
+            </h3>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 cursor-pointer">
+              <X size={18} />
             </button>
-          )}
+          </div>
 
-          {hotels.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-bold text-gray-500 uppercase">Сохранённые гостиницы</div>
-              {hotels.map((h) => (
-                <div key={h.id} className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-xl p-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelect(h)}
-                    className="flex-1 text-left min-w-0 cursor-pointer"
-                  >
-                    <div className="text-xs font-bold text-gray-900 truncate">{h.name}</div>
-                    <div className="text-[10px] text-gray-500 font-mono">
-                      {h.lat.toFixed(5)}, {h.lng.toFixed(5)}{h.address ? ` · ${h.address}` : ''}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteHotel(h.id)}
-                    className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg cursor-pointer"
-                    title="Удалить из списка"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-4">
+            {onUseHome && (
+              <button
+                type="button"
+                onClick={onUseHome}
+                className="w-full py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Home size={14} /> Выезд из дома (Мой дом)
+              </button>
+            )}
+
+            {hotels.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold text-gray-500 uppercase">Сохранённые гостиницы</div>
+                {hotels.map((h) => (
+                  <div key={h.id} className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-xl p-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(h)}
+                      className="flex-1 text-left min-w-0 cursor-pointer"
+                    >
+                      <div className="text-xs font-bold text-gray-900 truncate">{h.name}</div>
+                      <div className="text-[10px] text-gray-500 font-mono">
+                        {detectRegion(h.name, h.address || '', h.lat, h.lng)} · {h.lat.toFixed(5)}, {h.lng.toFixed(5)}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteHotel(h.id)}
+                      className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg cursor-pointer"
+                      title="Удалить из списка"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="border-t border-gray-100 pt-3 space-y-2.5">
+              <div className="text-[11px] font-bold text-gray-500 uppercase">Добавить новую гостиницу</div>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Название (напр. Гостиница Гулистан)"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
+              />
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Адрес / город (необязательно)"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
+              />
+
+              {/* Primary ways to set location even after leaving the hotel */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker(true)}
+                  className="py-2.5 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MapPin size={14} /> Выбрать на карте
+                </button>
+                <button
+                  type="button"
+                  onClick={detectGps}
+                  disabled={locating}
+                  className="py-2.5 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Locate size={14} className={locating ? 'animate-pulse' : ''} />
+                  {locating ? 'GPS...' : 'Моё GPS'}
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={linkInput}
+                onChange={(e) => handleLinkPaste(e.target.value)}
+                placeholder="Или вставьте ссылку Google / Yandex Maps"
+                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  placeholder="Широта (40.4913)"
+                  className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
+                />
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={lng}
+                  onChange={(e) => setLng(e.target.value)}
+                  placeholder="Долгота (68.7771)"
+                  className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {detectedRegion && (
+                <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                  ✓ Область определена: <b>{detectedRegion}</b>
                 </div>
-              ))}
-            </div>
-          )}
+              )}
 
-          <div className="border-t border-gray-100 pt-3 space-y-2.5">
-            <div className="text-[11px] font-bold text-gray-500 uppercase">Добавить новую гостиницу</div>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Название (напр. Гостиница Гулистан)"
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
-            />
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Адрес / город (необязательно)"
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-500"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                placeholder="Широта (40.4913)"
-                className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
-              />
-              <input
-                type="text"
-                inputMode="decimal"
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                placeholder="Долгота (68.7771)"
-                className="min-w-0 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono outline-none focus:border-indigo-500"
-              />
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Сохранить и выбрать гостиницу
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={detectGps}
-              disabled={locating}
-              className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Locate size={14} className={locating ? 'animate-pulse' : ''} />
-              {locating ? 'Определение GPS...' : 'Взять мои текущие GPS-координаты'}
-            </button>
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer"
-            >
-              Сохранить и выбрать гостиницу
-            </button>
           </div>
         </div>
       </div>
-    </div>
+
+      {showMapPicker && (
+        <HotelLocationPicker
+          initialLat={hasValidCoords ? parsedLatNum : undefined}
+          initialLng={hasValidCoords ? parsedLngNum : undefined}
+          onSelect={({ lat: nextLat, lng: nextLng, suggestedAddress }) => {
+            setLat(nextLat.toFixed(6));
+            setLng(nextLng.toFixed(6));
+            if (suggestedAddress && !address.trim()) {
+              setAddress(suggestedAddress);
+            }
+            setShowMapPicker(false);
+          }}
+          onClose={() => setShowMapPicker(false)}
+        />
+      )}
+    </>,
+    document.body
   );
 }
 
