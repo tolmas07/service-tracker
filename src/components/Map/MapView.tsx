@@ -664,7 +664,7 @@ export function MapView() {
 
           <button
             onClick={() => setFilter(filter === 'overdue' ? 'all' : 'overdue')}
-            title="Точки без посещения более 60 дней"
+            title="Точки без посещения более 40 дней"
             className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
               filter === 'overdue'
                 ? 'bg-amber-500 text-white border-amber-500'
@@ -672,7 +672,7 @@ export function MapView() {
             }`}
           >
             <span className={`w-2 h-2 rounded-full ${filter === 'overdue' ? 'bg-white' : 'bg-amber-400'}`} />
-            &gt;60 дн. <span>{counts.overdue}</span>
+            &gt;40 дн. <span>{counts.overdue}</span>
           </button>
 
           {counts.lowSupplies > 0 && (

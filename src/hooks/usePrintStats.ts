@@ -111,7 +111,7 @@ export function useLastVisitsByPoint() {
   });
 }
 
-export const VISIT_OVERDUE_DAYS = 60;
+export const VISIT_OVERDUE_DAYS = 40;
 
 export function getVisitAgeInfo(lastVisitedAt?: string | null) {
   if (!lastVisitedAt) {

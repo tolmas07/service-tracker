@@ -607,7 +607,7 @@ export function ManagerDashboard() {
                     alertTab === 'overdue' ? 'bg-orange-600 text-white shadow-sm' : 'bg-white text-gray-700 border border-gray-200'
                   }`}
                 >
-                  <span>🟡 &gt;60 дн.</span>
+                  <span>🟡 &gt;40 дн.</span>
                   <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${alertTab === 'overdue' ? 'bg-white/25 text-white' : 'bg-orange-50 text-orange-700'}`}>
                     {alerts.overdue.length}
                   </span>
@@ -800,7 +800,7 @@ export function ManagerDashboard() {
                   { k: 'not_working', l: `Сломаны (${kpis.notWorking})` },
                   { k: 'online', l: `В сети (${kpis.online})` },
                   { k: 'low_supplies', l: `Ленты ≤20% (${alerts.supplies.length})` },
-                  { k: 'overdue', l: `>60 дн. (${alerts.overdue.length})` },
+                  { k: 'overdue', l: `>40 дн. (${alerts.overdue.length})` },
                   { k: 'outdated', l: `Старый ПО (${alerts.outdated.length})` },
                 ] as { k: PointFilter; l: string }[]
               ).map(({ k, l }) => (
