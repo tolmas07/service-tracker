@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -15,10 +15,12 @@ import { COST_PER_KM } from '../../types';
 import {
   exportTripsToStyledExcel,
   loadHomeBase,
-  saveHomeBase,
+  saveHomeBaseToCloud,
+  syncHomeBaseFromCloud,
   saveTripRoute,
   loadSavedHotels,
-  saveSavedHotels,
+  saveSavedHotelsToCloud,
+  syncSavedHotelsFromCloud,
   type HomeBase,
   type SavedHotel,
 } from '../../lib/tripExcelExport';
@@ -54,39 +56,47 @@ function HomeBaseModal({
     lng: String(home.lng),
   });
   const [locating, setLocating] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
 
   const detectGps = () => {
     if (!navigator.geolocation) return;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
         setForm((prev) => ({
           ...prev,
-          lat: pos.coords.latitude.toFixed(6),
-          lng: pos.coords.longitude.toFixed(6),
+          region: prev.region.trim() || detectRegion(prev.name, prev.address, nextLat, nextLng),
+          lat: nextLat.toFixed(6),
+          lng: nextLng.toFixed(6),
         }));
         setLocating(false);
       },
       () => {
         setLocating(false);
-        alert('Не удалось определить GPS. Проверьте разрешение геолокации.');
+        alert('Не удалось определить GPS. Выберите дом на карте или введите координаты вручную.');
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
     );
   };
 
-  const handleSubmit = () => {
-    const lat = parseFloat(form.lat);
-    const lng = parseFloat(form.lng);
-    if (!form.name.trim() || isNaN(lat) || isNaN(lng)) return;
+  const handleSubmit = async () => {
+    const lat = parseFloat(form.lat.replace(',', '.'));
+    const lng = parseFloat(form.lng.replace(',', '.'));
+    if (!form.name.trim() || isNaN(lat) || isNaN(lng) || (lat === 0 && lng === 0)) {
+      alert('Укажите локацию дома (на карте или через GPS)');
+      return;
+    }
+    const detectedReg = detectRegion(form.name, form.address, lat, lng);
     const next: HomeBase = {
       name: form.name.trim(),
-      region: form.region.trim() || 'Samarqand',
+      region: form.region.trim() || (detectedReg !== '—' ? detectedReg : ''),
       address: form.address.trim() || '—',
       lat,
       lng,
     };
-    saveHomeBase(next, userId);
+    await saveHomeBaseToCloud(next, userId);
     onSave(next);
     onClose();
   };
@@ -166,15 +176,24 @@ function HomeBaseModal({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={detectGps}
-            disabled={locating}
-            className="w-full py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-semibold hover:bg-blue-100 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Locate size={14} className={locating ? 'animate-pulse' : ''} />
-            {locating ? 'Определение...' : 'Взять текущие GPS координаты'}
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMapPicker(true)}
+              className="py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <MapPin size={14} /> Выбрать на карте
+            </button>
+            <button
+              type="button"
+              onClick={detectGps}
+              disabled={locating}
+              className="py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-semibold hover:bg-blue-100 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Locate size={14} className={locating ? 'animate-pulse' : ''} />
+              {locating ? 'GPS...' : 'Моё GPS'}
+            </button>
+          </div>
         </div>
 
         <div className="flex gap-2 pt-1">
@@ -187,13 +206,32 @@ function HomeBaseModal({
           </button>
           <button
             type="button"
-            onClick={handleSubmit}
+            onClick={() => { void handleSubmit(); }}
             className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 cursor-pointer"
           >
             Сохранить
           </button>
         </div>
       </div>
+
+      {showMapPicker && (
+        <HotelLocationPicker
+          initialLat={parseFloat(form.lat) >= 36 ? parseFloat(form.lat) : undefined}
+          initialLng={parseFloat(form.lng) >= 55 ? parseFloat(form.lng) : undefined}
+          onSelect={({ lat: nextLat, lng: nextLng, suggestedAddress }) => {
+            const reg = detectRegion(form.name, suggestedAddress || form.address, nextLat, nextLng);
+            setForm((prev) => ({
+              ...prev,
+              region: reg !== '—' ? reg : prev.region,
+              address: prev.address.trim() || suggestedAddress || '',
+              lat: nextLat.toFixed(6),
+              lng: nextLng.toFixed(6),
+            }));
+            setShowMapPicker(false);
+          }}
+          onClose={() => setShowMapPicker(false)}
+        />
+      )}
     </div>
   );
 }
@@ -434,7 +472,7 @@ export function ManualTripForm() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'new' | 'list'>('new');
 
-  // Home base state (strictly per user account)
+  // Home base & saved hotels state (synced with Supabase profiles strictly per user.id)
   const [homeBase, setHomeBase] = useState<HomeBase>(() => loadHomeBase(user?.id));
   const [showHomeModal, setShowHomeModal] = useState(false);
 
@@ -447,6 +485,18 @@ export function ManualTripForm() {
   const [selectedStops, setSelectedStops] = useState<Point[]>([]);
   const [returnHome, setReturnHome] = useState(true);
   const [savedHotels, setSavedHotels] = useState<SavedHotel[]>(() => loadSavedHotels(user?.id));
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    syncHomeBaseFromCloud(user.id).then((cloudHome) => {
+      if (active) setHomeBase(cloudHome);
+    });
+    syncSavedHotelsFromCloud(user.id).then((cloudHotels) => {
+      if (active) setSavedHotels(cloudHotels);
+    });
+    return () => { active = false; };
+  }, [user?.id]);
   const [startHotel, setStartHotel] = useState<SavedHotel | null>(null);
   const [endHotel, setEndHotel] = useState<SavedHotel | null>(null);
   const [editStartHotel, setEditStartHotel] = useState<SavedHotel | null>(null);
@@ -1352,12 +1402,12 @@ export function ManualTripForm() {
           onDeleteHotel={(id) => {
             const next = savedHotels.filter((h) => h.id !== id);
             setSavedHotels(next);
-            saveSavedHotels(next, user?.id);
+            void saveSavedHotelsToCloud(next, user?.id);
           }}
           onAddAndSelect={(h) => {
             const next = [h, ...savedHotels];
             setSavedHotels(next);
-            saveSavedHotels(next, user?.id);
+            void saveSavedHotelsToCloud(next, user?.id);
             if (hotelPickerTarget === 'start') setStartHotel(h);
             else if (hotelPickerTarget === 'editStart') setEditStartHotel(h);
             else if (hotelPickerTarget === 'end') {

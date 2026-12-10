@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { usePoints, useCreatePoint, useUpdatePointStatus, useUpdatePoint } from '../../hooks/usePoints';
 import { usePrintSummary30d, useLastVisitsByPoint, getVisitAgeInfo } from '../../hooks/usePrintStats';
-import { loadHomeBase } from '../../lib/tripExcelExport';
+import { loadHomeBase, syncHomeBaseFromCloud, type HomeBase } from '../../lib/tripExcelExport';
 import { useAuthStore } from '../../stores/authStore';
 import { useManagerStore } from '../../stores/managerStore';
 import { useQuery } from '@tanstack/react-query';
@@ -148,7 +148,16 @@ export function MapView() {
   const [flyTo, setFlyTo] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
   const userPosRef = useRef<[number, number] | null>(null);
-  const homeBase = useMemo(() => loadHomeBase(user?.id), [user?.id]);
+  const [homeBase, setHomeBase] = useState<HomeBase>(() => loadHomeBase(user?.id));
+  useEffect(() => {
+    setHomeBase(loadHomeBase(user?.id));
+    if (!user?.id) return;
+    let active = true;
+    syncHomeBaseFromCloud(user.id).then((cloudHome) => {
+      if (active) setHomeBase(cloudHome);
+    });
+    return () => { active = false; };
+  }, [user?.id]);
   const [filter, setFilter] = useState<MapFilter>('all');
 
   // Route builder state

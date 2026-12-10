@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import type { Point, Trip, Visit } from '../types';
 import { COST_PER_KM } from '../types';
 import { detectRegion, isValidUzCoords } from './uzbekistanRegions';
+import { supabase } from './supabase';
 
 export interface HomeBase {
   name: string;
@@ -82,6 +83,90 @@ export function saveHomeBase(home: HomeBase, userId?: string) {
   try {
     localStorage.setItem(`uzmulk_home_base_v2_${userId}`, JSON.stringify(home));
   } catch {}
+}
+
+/**
+ * Saves Home Base to both localStorage and Supabase profiles.home_base (strictly per userId).
+ */
+export async function saveHomeBaseToCloud(home: HomeBase, userId?: string): Promise<void> {
+  if (!userId) return;
+  saveHomeBase(home, userId);
+  try {
+    await supabase.from('profiles').update({ home_base: home }).eq('id', userId);
+  } catch {}
+}
+
+/**
+ * Syncs Home Base from Supabase profiles.home_base for the logged-in user.
+ * If cloud is empty but localStorage already has a valid home, migrates it up to cloud automatically.
+ */
+export async function syncHomeBaseFromCloud(userId?: string): Promise<HomeBase> {
+  const local = loadHomeBase(userId);
+  if (!userId) return local;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('home_base')
+      .eq('id', userId)
+      .single();
+    if (error) return local;
+
+    const cloud = data?.home_base as Partial<HomeBase> | null;
+    if (cloud && typeof cloud.name === 'string' && isValidUzCoords(Number(cloud.lat), Number(cloud.lng))) {
+      const normalized: HomeBase = {
+        name: cloud.name || 'Uy',
+        region: cloud.region || detectRegion(cloud.name || '', cloud.address || '', Number(cloud.lat), Number(cloud.lng)),
+        address: cloud.address || '',
+        lat: Number(cloud.lat),
+        lng: Number(cloud.lng),
+      };
+      saveHomeBase(normalized, userId);
+      return normalized;
+    }
+
+    // Cloud is empty, but local device has a valid home -> migrate up to cloud once
+    if (isValidUzCoords(local.lat, local.lng)) {
+      await supabase.from('profiles').update({ home_base: local }).eq('id', userId);
+    }
+  } catch {}
+  return local;
+}
+
+/**
+ * Saves Saved Hotels list to both localStorage and Supabase profiles.saved_hotels (strictly per userId).
+ */
+export async function saveSavedHotelsToCloud(hotels: SavedHotel[], userId?: string): Promise<void> {
+  if (!userId) return;
+  saveSavedHotels(hotels, userId);
+  try {
+    await supabase.from('profiles').update({ saved_hotels: hotels }).eq('id', userId);
+  } catch {}
+}
+
+/**
+ * Syncs Saved Hotels from Supabase profiles.saved_hotels for the logged-in user.
+ */
+export async function syncSavedHotelsFromCloud(userId?: string): Promise<SavedHotel[]> {
+  const local = loadSavedHotels(userId);
+  if (!userId) return local;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('saved_hotels')
+      .eq('id', userId)
+      .single();
+    if (error) return local;
+
+    const cloud = Array.isArray(data?.saved_hotels) ? (data.saved_hotels as SavedHotel[]) : [];
+    if (cloud.length > 0) {
+      saveSavedHotels(cloud, userId);
+      return cloud;
+    }
+    if (local.length > 0) {
+      await supabase.from('profiles').update({ saved_hotels: local }).eq('id', userId);
+    }
+  } catch {}
+  return local;
 }
 
 export function loadAllTripRoutes(): Record<string, SavedTripRoute> {
@@ -580,7 +665,12 @@ export async function exportTripsToStyledExcel(params: {
   fileName: string;
   workerName?: string;
 }) {
-  const wb = await buildTripsExcelWorkbook(params);
+  const workerId = params.trips[0]?.worker_id;
+  const cloudHome = workerId ? await syncHomeBaseFromCloud(workerId) : undefined;
+  const wb = await buildTripsExcelWorkbook({
+    ...params,
+    homeBaseOverride: cloudHome,
+  });
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
