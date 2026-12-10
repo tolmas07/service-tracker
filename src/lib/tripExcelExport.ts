@@ -240,8 +240,9 @@ export async function buildTripsExcelWorkbook(params: {
 
   for (const trip of sortedTrips) {
     const startMs = new Date(trip.started_at).getTime();
-    const endMs = trip.ended_at ? new Date(trip.ended_at).getTime() : startMs + 3600_000;
-    const totalDurationS = Math.max(600, trip.total_duration_s || Math.floor((endMs - startMs) / 1000));
+    const endMs = trip.ended_at
+      ? new Date(trip.ended_at).getTime()
+      : startMs + Math.max(3600, trip.total_duration_s || 3600) * 1000;
     const totalTripKm = Number(((trip.total_distance_m || 0) / 1000).toFixed(1));
     const dayKey = format(new Date(trip.started_at), 'yyyy-MM-dd');
 
@@ -337,6 +338,33 @@ export async function buildTripsExcelWorkbook(params: {
     const finalWeights = rawWeights.map((w) => (w > 0 ? w : fallbackWeight));
     const weightSum = finalWeights.reduce((s, w) => s + w, 0) || legCount;
 
+    // Compute realistic driving duration for each leg (OSRM real drive time, or ~55 km/h estimate)
+    const rawDriveSeconds: number[] = [];
+    for (let i = 0; i < legCount; i++) {
+      if (osrmLegs && osrmLegs[i]) {
+        rawDriveSeconds.push(Math.max(300, osrmLegs[i].durationS));
+      } else {
+        const estKm = totalTripKm * (finalWeights[i] / weightSum);
+        // Realistic Uzbekistan intercity/city average ~55 km/h, minimum 5 min
+        rawDriveSeconds.push(Math.max(300, Math.round((estKm / 55) * 3600)));
+      }
+    }
+
+    const totalSpanS = Math.max(600, Math.round((endMs - startMs) / 1000));
+    const totalRawDriveS = rawDriveSeconds.reduce((s, d) => s + d, 0);
+
+    // If total driving exceeds the trip's start..end window, scale driving durations proportionally so we never overshoot endMs.
+    // Otherwise, distribute the remaining time evenly as realistic work pauses at the intermediate branch stops!
+    const legDriveSeconds: number[] =
+      totalRawDriveS > totalSpanS
+        ? rawDriveSeconds.map((d) => Math.max(300, Math.round((d / totalRawDriveS) * totalSpanS)))
+        : rawDriveSeconds;
+
+    const actualDriveSumS = legDriveSeconds.reduce((s, d) => s + d, 0);
+    const intermediateStops = Math.max(0, legCount - 1);
+    const workBudgetS = Math.max(0, totalSpanS - actualDriveSumS);
+    const workPausePerStopS = intermediateStops > 0 ? Math.floor(workBudgetS / intermediateStops) : 0;
+
     let remainingKm = totalTripKm;
     let cursorMs = startMs;
 
@@ -348,20 +376,27 @@ export async function buildTripsExcelWorkbook(params: {
           : Math.min(Math.max(0, Number(remainingKm.toFixed(1))), Number((totalTripKm * ratio).toFixed(1)));
       remainingKm = Number((remainingKm - legKm).toFixed(1));
 
-      const legDurationS =
-        osrmLegs && osrmLegs[i]
-          ? osrmLegs[i].durationS
-          : Math.max(300, Math.round(totalDurationS * ratio));
-      const legStart = new Date(cursorMs);
-      const legEnd = new Date(i === legCount - 1 ? Math.max(cursorMs + 300_000, endMs) : cursorMs + legDurationS * 1000);
-      cursorMs = legEnd.getTime();
+      const legDurationS = legDriveSeconds[i];
+      let legStartMs = cursorMs;
+      let legEndMs = legStartMs + legDurationS * 1000;
+
+      // Anchor final leg to end cleanly at the user's specified return time (endMs)
+      if (i === legCount - 1 && intermediateStops > 0 && endMs > legStartMs + 300_000) {
+        legEndMs = endMs;
+        legStartMs = Math.max(cursorMs, endMs - legDurationS * 1000);
+      } else if (i === legCount - 1 && intermediateStops === 0 && endMs > startMs + 300_000) {
+        legEndMs = endMs;
+      }
+
+      const finalLegDurationS = Math.max(300, Math.round((legEndMs - legStartMs) / 1000));
+      cursorMs = legEndMs + (i < legCount - 1 ? workPausePerStopS * 1000 : 0);
 
       allLegs.push({
-        startDt: legStart,
-        endDt: legEnd,
+        startDt: new Date(legStartMs),
+        endDt: new Date(legEndMs),
         from: chain[i],
         to: chain[i + 1],
-        durationS: legDurationS,
+        durationS: finalLegDurationS,
         km: legKm,
       });
     }

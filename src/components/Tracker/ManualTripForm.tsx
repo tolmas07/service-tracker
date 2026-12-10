@@ -441,7 +441,7 @@ export function ManualTripForm() {
   // Form State
   const today = new Date();
   const [date, setDate] = useState(format(today, 'yyyy-MM-dd'));
-  const [timeStart, setTimeStart] = useState('08:00');
+  const [timeStart, setTimeStart] = useState('09:00');
   const [timeEnd, setTimeEnd] = useState(format(today, 'HH:mm'));
   const [distanceKm, setDistanceKm] = useState('');
   const [selectedStops, setSelectedStops] = useState<Point[]>([]);
@@ -632,11 +632,11 @@ export function ManualTripForm() {
     const routeMeta =
       selectedStops.length > 0 || startHotel || endHotel
         ? {
-            pointIds: selectedStops.map((p) => p.id),
-            returnHome: endHotel ? false : returnHome,
-            startHotel,
-            endHotel,
-          }
+          pointIds: selectedStops.map((p) => p.id),
+          returnHome: endHotel ? false : returnHome,
+          startHotel,
+          endHotel,
+        }
         : null;
 
     const { data: inserted, error } = await supabase
@@ -745,8 +745,8 @@ export function ManualTripForm() {
         periodMode === 'month'
           ? monthValue
           : periodMode === 'range'
-          ? `${rangeFrom}_${rangeTo}`
-          : 'barchasi';
+            ? `${rangeFrom}_${rangeTo}`
+            : 'barchasi';
 
       await exportTripsToStyledExcel({
         trips: filteredTrips,
@@ -782,21 +782,19 @@ export function ManualTripForm() {
           <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200/60">
             <button
               onClick={() => setActiveTab('new')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
-                activeTab === 'new'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${activeTab === 'new'
                   ? 'bg-white text-blue-600 shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
-              }`}
+                }`}
             >
               <Plus size={16} /> Новая поездка
             </button>
             <button
               onClick={() => setActiveTab('list')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
-                activeTab === 'list'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${activeTab === 'list'
                   ? 'bg-white text-blue-600 shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
-              }`}
+                }`}
             >
               <List size={16} /> Мои поездки
               {trips.length > 0 && (
@@ -895,11 +893,10 @@ export function ManualTripForm() {
                         type="button"
                         onClick={() => setHotelPickerTarget('start')}
                         title="Нажмите, чтобы выбрать выезд из гостиницы"
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold border cursor-pointer transition-colors ${
-                          startHotel
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold border cursor-pointer transition-colors ${startHotel
                             ? 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
                             : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                        }`}
+                          }`}
                       >
                         {startHotel ? (
                           <>
@@ -1062,11 +1059,10 @@ export function ManualTripForm() {
                       <button
                         key={tab.id}
                         onClick={() => setPeriodMode(tab.id)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
-                          periodMode === tab.id
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${periodMode === tab.id
                             ? 'bg-blue-600 text-white shadow-sm'
                             : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
+                          }`}
                       >
                         {tab.id === 'range' && <Calendar size={12} />}
                         {tab.label}
@@ -1207,11 +1203,10 @@ export function ManualTripForm() {
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 onClick={() => (isEditing ? setEditingId(null) : startEdit(trip))}
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                                  isEditing
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${isEditing
                                     ? 'bg-blue-100 text-blue-600'
                                     : 'bg-gray-50 text-gray-400 hover:bg-blue-50 hover:text-blue-600'
-                                }`}
+                                  }`}
                                 title="Изменить"
                               >
                                 <Pencil size={15} />
