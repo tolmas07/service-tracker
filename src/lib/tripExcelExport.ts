@@ -685,8 +685,41 @@ export async function exportTripsToStyledExcel(params: {
 }) {
   const workerId = params.trips[0]?.worker_id;
   const cloudHome = workerId ? await syncHomeBaseFromCloud(workerId) : undefined;
+
+  // Rotation-proof: ensure any cross-region or reassigned pointIds referenced in trips/visits
+  // are loaded from Supabase even if they belong to another engineer's region!
+  let mergedPoints = params.points;
+  try {
+    const knownIds = new Set(params.points.map((p) => p.id));
+    const missingIds = new Set<string>();
+    const savedRoutes = typeof localStorage !== 'undefined' ? loadAllTripRoutes() : {};
+    for (const t of params.trips) {
+      const meta = t.route_meta || savedRoutes[t.id];
+      if (meta?.pointIds) {
+        for (const id of meta.pointIds) {
+          if (id && !knownIds.has(id)) missingIds.add(id);
+        }
+      }
+    }
+    for (const v of params.visits) {
+      if (v.point_id && !v.point && !knownIds.has(v.point_id)) {
+        missingIds.add(v.point_id);
+      }
+    }
+    if (missingIds.size > 0) {
+      const { data } = await supabase
+        .from('points')
+        .select('*')
+        .in('id', Array.from(missingIds));
+      if (Array.isArray(data) && data.length > 0) {
+        mergedPoints = [...params.points, ...(data as Point[])];
+      }
+    }
+  } catch {}
+
   const wb = await buildTripsExcelWorkbook({
     ...params,
+    points: mergedPoints,
     homeBaseOverride: cloudHome,
   });
   const buffer = await wb.xlsx.writeBuffer();
