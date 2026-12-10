@@ -480,7 +480,7 @@ export function ManualTripForm() {
   const today = new Date();
   const [date, setDate] = useState(format(today, 'yyyy-MM-dd'));
   const [timeStart, setTimeStart] = useState('09:00');
-  const [timeEnd, setTimeEnd] = useState(format(today, 'HH:mm'));
+  const [timeEnd, setTimeEnd] = useState(() => (today.getHours() >= 10 ? format(today, 'HH:mm') : '18:00'));
   const [distanceKm, setDistanceKm] = useState('');
   const [selectedStops, setSelectedStops] = useState<Point[]>([]);
   const [returnHome, setReturnHome] = useState(true);
@@ -736,9 +736,21 @@ export function ManualTripForm() {
     if (isNaN(km) || km < 0) return;
 
     let startedAt = trip.started_at;
+    let endedAt = trip.ended_at;
     if (editDate) {
-      const existingTime = trip.started_at ? trip.started_at.split('T')[1] : '08:00:00.000Z';
-      startedAt = `${editDate}T${existingTime}`;
+      const origStart = trip.started_at ? new Date(trip.started_at) : new Date();
+      const startTimeStr = format(origStart, 'HH:mm');
+      startedAt = new Date(`${editDate}T${startTimeStr}:00`).toISOString();
+
+      if (trip.ended_at) {
+        const origEnd = new Date(trip.ended_at);
+        const endTimeStr = format(origEnd, 'HH:mm');
+        const candidateEnd = new Date(`${editDate}T${endTimeStr}:00`);
+        endedAt =
+          candidateEnd.getTime() > new Date(startedAt).getTime()
+            ? candidateEnd.toISOString()
+            : new Date(`${editDate}T18:00:00`).toISOString();
+      }
     }
 
     const nextRouteMeta = {
@@ -752,6 +764,7 @@ export function ManualTripForm() {
       .from('trips')
       .update({
         started_at: startedAt,
+        ended_at: endedAt,
         total_distance_m: Math.round(km * 1000),
         compensation_uzs: Math.round(km * COST_PER_KM),
         route_meta: nextRouteMeta,

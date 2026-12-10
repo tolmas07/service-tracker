@@ -324,10 +324,28 @@ export async function buildTripsExcelWorkbook(params: {
   const allLegs: ExcelLeg[] = [];
 
   for (const trip of sortedTrips) {
-    const startMs = new Date(trip.started_at).getTime();
-    const endMs = trip.ended_at
+    const startDateObj = new Date(trip.started_at);
+    const startMs = startDateObj.getTime();
+    const rawEndMs = trip.ended_at
       ? new Date(trip.ended_at).getTime()
       : startMs + Math.max(3600, trip.total_duration_s || 3600) * 1000;
+
+    // Guard against legacy corrupted ended_at (e.g. date mismatch causing 108.5h or negative -7h):
+    // Always keep a single-day trip's endMs on the same calendar day as started_at (within 0.5h..18h).
+    let endMs = rawEndMs;
+    const rawSpanHours = (rawEndMs - startMs) / 3600_000;
+    if (rawSpanHours <= 0.1 || rawSpanHours > 18) {
+      const dayPrefix = format(startDateObj, 'yyyy-MM-dd');
+      const endClock = trip.ended_at ? format(new Date(trip.ended_at), 'HH:mm') : '18:00';
+      const sameDayCandidate = new Date(`${dayPrefix}T${endClock}:00`).getTime();
+      const candHours = (sameDayCandidate - startMs) / 3600_000;
+      if (candHours > 0.2 && candHours <= 18) {
+        endMs = sameDayCandidate;
+      } else {
+        const fallbackEnd = new Date(`${dayPrefix}T18:00:00`).getTime();
+        endMs = fallbackEnd > startMs + 1800_000 ? fallbackEnd : startMs + 8 * 3600_000;
+      }
+    }
     const totalTripKm = Number(((trip.total_distance_m || 0) / 1000).toFixed(1));
     const dayKey = format(new Date(trip.started_at), 'yyyy-MM-dd');
 
