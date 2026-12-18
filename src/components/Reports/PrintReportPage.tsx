@@ -77,23 +77,18 @@ export function PrintReportPage() {
 
   const stats = useMemo(() => {
     const perPoint = new Map<string, { count: number; lastPrintedAt: string }>();
-    const activeDays = new Set<string>();
     const restrictToScopedPoints = !isManager || selectedWorker !== 'all';
 
     let total = 0;
+    let maxActiveDays = 0;
     for (const r of rows) {
       if (restrictToScopedPoints && !pointsById.has(r.point_id)) continue;
-      total++;
-      const existing = perPoint.get(r.point_id);
-      if (!existing) {
-        perPoint.set(r.point_id, { count: 1, lastPrintedAt: r.printed_at });
-      } else {
-        existing.count++;
-        if (r.printed_at > existing.lastPrintedAt) {
-          existing.lastPrintedAt = r.printed_at;
-        }
-      }
-      activeDays.add(r.printed_at.slice(0, 10));
+      total += r.print_count;
+      if (r.active_days > maxActiveDays) maxActiveDays = r.active_days;
+      perPoint.set(r.point_id, {
+        count: r.print_count,
+        lastPrintedAt: r.last_printed_at,
+      });
     }
     const list = Array.from(perPoint.entries())
       .map(([pointId, info]) => {
@@ -109,7 +104,7 @@ export function PrintReportPage() {
       })
       .sort((a, b) => b.count - a.count);
 
-    const divisor = periodDays > 0 ? periodDays : Math.max(1, activeDays.size);
+    const divisor = periodDays > 0 ? periodDays : Math.max(1, maxActiveDays);
     const avgPerDay = total > 0 ? Math.round((total / divisor) * 10) / 10 : 0;
 
     // Full ranking across ALL points (including 0-print points for Top-10 Worst)

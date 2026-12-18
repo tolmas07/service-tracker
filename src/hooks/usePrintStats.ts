@@ -6,48 +6,33 @@ export interface PointPrintSummary {
   today: number;
 }
 
-export interface PrintEventRow {
-  id: string;
+export interface PrintPointStatRow {
   point_id: string;
-  doc_id: string;
-  printed_at: string;
+  print_count: number;
+  last_printed_at: string;
+  active_days: number;
 }
 
 /**
- * Fetches printed card counts per point for the last 30 days and today.
- * Gracefully returns {} if the print_events table hasn't been created yet.
+ * Fetches printed card counts per point for the last 30 days and today (Asia/Tashkent)
+ * using server-side PostgreSQL RPC aggregation (never hits the 1,000-row PostgREST cap).
  */
 export function usePrintSummary30d() {
   return useQuery({
     queryKey: ['print-summary-30d'],
-    staleTime: 3 * 60_000,
+    staleTime: 2 * 60_000,
     queryFn: async (): Promise<Record<string, PointPrintSummary>> => {
-      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayMs = todayStart.getTime();
-
-      const { data, error } = await supabase
-        .from('print_events')
-        .select('point_id, printed_at')
-        .gte('printed_at', since)
-        .limit(50000);
-
-      if (error) {
-        // Table might not exist yet before SQL migration is applied
+      const { data, error } = await supabase.rpc('get_print_summary_30d');
+      if (error || !Array.isArray(data)) {
         return {};
       }
 
       const summary: Record<string, PointPrintSummary> = {};
-      for (const row of data || []) {
-        const pid = row.point_id as string;
-        if (!summary[pid]) {
-          summary[pid] = { last30d: 0, today: 0 };
-        }
-        summary[pid].last30d++;
-        if (new Date(row.printed_at as string).getTime() >= todayMs) {
-          summary[pid].today++;
-        }
+      for (const row of data as Array<{ point_id: string; last30d: number | string; today: number | string }>) {
+        summary[row.point_id] = {
+          last30d: Number(row.last30d) || 0,
+          today: Number(row.today) || 0,
+        };
       }
       return summary;
     },
@@ -55,30 +40,35 @@ export function usePrintSummary30d() {
 }
 
 /**
- * Fetches print events within an optional date range [fromIso, toIso] for the full report page.
+ * Fetches aggregated print stats per point within [fromIso, toIso] via server-side SQL RPC
+ * (exact counts regardless of total volume, never truncated at 1,000 rows).
  */
 export function usePrintReport(fromIso?: string, toIso?: string) {
   return useQuery({
     queryKey: ['print-report', fromIso ?? 'all', toIso ?? 'all'],
     staleTime: 30_000,
-    queryFn: async (): Promise<{ rows: PrintEventRow[]; tableMissing: boolean }> => {
-      let query = supabase
-        .from('print_events')
-        .select('id, point_id, doc_id, printed_at')
-        .order('printed_at', { ascending: false })
-        .limit(100000);
+    queryFn: async (): Promise<{ rows: PrintPointStatRow[]; tableMissing: boolean }> => {
+      const { data, error } = await supabase.rpc('get_print_stats_by_point', {
+        p_from: fromIso ?? null,
+        p_to: toIso ?? null,
+      });
 
-      if (fromIso) query = query.gte('printed_at', fromIso);
-      if (toIso) query = query.lte('printed_at', toIso);
-
-      const { data, error } = await query;
       if (error) {
         if (error.code === '42P01' || error.message?.includes('print_events')) {
           return { rows: [], tableMissing: true };
         }
         throw error;
       }
-      return { rows: (data || []) as PrintEventRow[], tableMissing: false };
+
+      const rows: PrintPointStatRow[] = (Array.isArray(data) ? data : []).map(
+        (r: { point_id: string; print_count: number | string; last_printed_at: string; active_days: number | string }) => ({
+          point_id: r.point_id,
+          print_count: Number(r.print_count) || 0,
+          last_printed_at: r.last_printed_at,
+          active_days: Number(r.active_days) || 0,
+        })
+      );
+      return { rows, tableMissing: false };
     },
   });
 }
