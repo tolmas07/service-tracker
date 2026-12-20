@@ -120,9 +120,9 @@ export function Header() {
 
   return (
     <>
-      <header className="bg-white border-b border-gray-200 px-4 h-14 flex items-center justify-between shrink-0 z-50 shadow-sm">
-        <Link to="/" className="flex items-center no-underline">
-          <img src="/logo.svg" alt="UzmulkTracker" className="h-8 w-auto" />
+      <header className="w-full min-w-0 bg-white border-b border-gray-200 px-3 sm:px-4 h-14 flex items-center justify-between gap-2 shrink-0 z-50 shadow-sm">
+        <Link to="/" className="flex items-center no-underline shrink-0">
+          <img src="/logo.svg" alt="UzmulkTracker" className="h-7 sm:h-8 w-auto" />
         </Link>
 
         {/* Desktop nav */}
@@ -147,19 +147,19 @@ export function Header() {
         </nav>
 
         {/* User menu */}
-        <div className="flex items-center gap-2 relative">
+        <div className="flex items-center gap-2 relative shrink-0 min-w-0">
           {user && (
             <>
               <button
                 onClick={() => setShowMenu(!showMenu)}
-                className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+                className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-100 transition-colors max-w-[190px]"
               >
-                <div className="w-8 h-8 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-sm font-bold">
+                <div className="w-8 h-8 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-sm font-bold shrink-0">
                   {user.full_name?.charAt(0)?.toUpperCase()}
                 </div>
-                <div className="hidden sm:block text-left">
-                  <div className="text-sm font-medium text-gray-900 leading-tight">{user.full_name}</div>
-                  <div className="text-[10px] text-gray-500">
+                <div className="hidden sm:block text-left min-w-0">
+                  <div className="text-sm font-medium text-gray-900 leading-tight truncate">{user.full_name}</div>
+                  <div className="text-[10px] text-gray-500 truncate">
                     {user.role === 'manager' ? 'Руководитель' : 'Специалист'}
                   </div>
                 </div>
