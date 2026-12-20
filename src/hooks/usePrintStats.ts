@@ -103,13 +103,13 @@ export function useLastVisitsByPoint() {
 
 export const VISIT_OVERDUE_DAYS = 40;
 
-export function getVisitAgeInfo(lastVisitedAt?: string | null) {
+export function getVisitAgeInfo(lastVisitedAt?: string | null, thresholdDays: number = VISIT_OVERDUE_DAYS) {
   if (!lastVisitedAt) {
     return { daysAgo: null as number | null, isOverdue: true, label: 'Не посещалась' };
   }
   const diffMs = Date.now() - new Date(lastVisitedAt).getTime();
   const daysAgo = Math.max(0, Math.floor(diffMs / (24 * 60 * 60 * 1000)));
-  const isOverdue = daysAgo >= VISIT_OVERDUE_DAYS;
+  const isOverdue = daysAgo >= thresholdDays;
   const label = daysAgo === 0 ? 'Сегодня' : daysAgo === 1 ? 'Вчера' : `${daysAgo} дн. назад`;
   return { daysAgo, isOverdue, label };
 }

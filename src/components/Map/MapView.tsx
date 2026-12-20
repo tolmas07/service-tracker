@@ -117,7 +117,7 @@ function UserPositionMarker({ onPosition }: { onPosition: (pos: [number, number]
   return <Marker position={pos} icon={userIcon} />;
 }
 
-type MapFilter = 'all' | 'not_working' | 'overdue' | 'low_supplies';
+type MapFilter = 'all' | 'not_working' | 'overdue_40' | 'overdue_30' | 'overdue_20' | 'low_supplies';
 
 export function MapView() {
   const { data: points = [] } = usePoints();
@@ -172,23 +172,32 @@ export function MapView() {
     let working = 0;
     let notWorking = 0;
     let unknown = 0;
-    let overdue = 0;
+    let overdue40 = 0;
+    let overdue30 = 0;
+    let overdue20 = 0;
     let lowSupplies = 0;
     for (const p of points) {
       if (p.status === 'working') working++;
       else if (p.status === 'not_working') notWorking++;
       else unknown++;
-      if (getVisitAgeInfo(lastVisits[p.id]).isOverdue) overdue++;
+      const age = getVisitAgeInfo(lastVisits[p.id]);
+      if (age.daysAgo === null || age.daysAgo >= 40) overdue40++;
+      if (age.daysAgo === null || age.daysAgo >= 30) overdue30++;
+      if (age.daysAgo === null || age.daysAgo >= 20) overdue20++;
       if ((p.ribbon_level != null && p.ribbon_level <= 20) || (p.film_level != null && p.film_level <= 20)) {
         lowSupplies++;
       }
     }
-    return { working, notWorking, unknown, overdue, lowSupplies };
+    return { working, notWorking, unknown, overdue40, overdue30, overdue20, lowSupplies };
   }, [points, lastVisits]);
+
+  const activeOverdueDays = filter === 'overdue_20' ? 20 : filter === 'overdue_30' ? 30 : 40;
 
   const visiblePoints = useMemo(() => {
     if (filter === 'not_working') return points.filter((p) => p.status === 'not_working');
-    if (filter === 'overdue') return points.filter((p) => getVisitAgeInfo(lastVisits[p.id]).isOverdue);
+    if (filter === 'overdue_40') return points.filter((p) => getVisitAgeInfo(lastVisits[p.id], 40).isOverdue);
+    if (filter === 'overdue_30') return points.filter((p) => getVisitAgeInfo(lastVisits[p.id], 30).isOverdue);
+    if (filter === 'overdue_20') return points.filter((p) => getVisitAgeInfo(lastVisits[p.id], 20).isOverdue);
     if (filter === 'low_supplies') {
       return points.filter(
         (p) => (p.ribbon_level != null && p.ribbon_level <= 20) || (p.film_level != null && p.film_level <= 20)
@@ -397,7 +406,7 @@ export function MapView() {
         )}
 
         {visiblePoints.map((point) => {
-          const visitInfo = getVisitAgeInfo(lastVisits[point.id]);
+          const visitInfo = getVisitAgeInfo(lastVisits[point.id], activeOverdueDays);
           const printInfo = printSummary[point.id];
           const routeIdx = routeIds.indexOf(point.id);
           const routeOrder = routeIdx >= 0 ? routeIdx + 1 : null;
@@ -671,18 +680,38 @@ export function MapView() {
             Не раб. <span>{counts.notWorking}</span>
           </button>
 
-          <button
-            onClick={() => setFilter(filter === 'overdue' ? 'all' : 'overdue')}
-            title="Точки без посещения более 40 дней"
-            className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
-              filter === 'overdue'
-                ? 'bg-amber-500 text-white border-amber-500'
-                : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
-            }`}
+          {/* Segmented overdue days pill (>40 / >30 / >20 days) */}
+          <div
+            className="shrink-0 inline-flex items-center bg-white/95 backdrop-blur rounded-full shadow-sm border border-gray-200/90 p-0.5 gap-0.5"
+            role="group"
+            aria-label="Фильтр по давности посещения"
           >
-            <span className={`w-2 h-2 rounded-full ${filter === 'overdue' ? 'bg-white' : 'bg-amber-400'}`} />
-            &gt;40 дн. <span>{counts.overdue}</span>
-          </button>
+            <span className="w-2 h-2 rounded-full bg-amber-400 ml-2 mr-0.5 shrink-0" />
+            {(
+              [
+                { key: 'overdue_40', days: 40, count: counts.overdue40 },
+                { key: 'overdue_30', days: 30, count: counts.overdue30 },
+                { key: 'overdue_20', days: 20, count: counts.overdue20 },
+              ] as const
+            ).map((item) => {
+              const active = filter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setFilter(active ? 'all' : item.key)}
+                  title={`Точки без посещения более ${item.days} дней`}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-gray-700 hover:bg-amber-50 hover:text-amber-700'
+                  }`}
+                >
+                  <span>&gt;{item.days}д</span>
+                  <span className={`text-[11px] ${active ? 'text-amber-50' : 'text-gray-500'}`}>{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
 
           {counts.lowSupplies > 0 && (
             <button
