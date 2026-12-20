@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import type { Point, PointStatus } from '../../types';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Locate, Pencil, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer, Users, ChevronDown } from 'lucide-react';
+import { Plus, X, Locate, Pencil, Navigation, Check, ClipboardList, Route as RouteIcon, Clock, Sparkles, Printer, Users } from 'lucide-react';
 
 // Fix Leaflet default icon
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -159,7 +159,6 @@ export function MapView() {
     return () => { active = false; };
   }, [user?.id]);
   const [filter, setFilter] = useState<MapFilter>('all');
-  const [showOverdueMenu, setShowOverdueMenu] = useState(false);
 
   // Route builder state
   const [routeMode, setRouteMode] = useState(false);
@@ -637,8 +636,8 @@ export function MapView() {
         })}
       </MapContainer>
 
-      {/* Compact Top Bar: Filters on left + Route button on same row (desktop) / zero horizontal scroll on mobile */}
-      <div className="absolute top-3 left-3 right-3 z-[500] pointer-events-none flex flex-col gap-2">
+      {/* Top Filter Bar: 1 clean row on Desktop, 2 neat rows on Mobile (zero scroll, zero dropdowns) */}
+      <div className="absolute top-3 left-3 right-3 z-[500] pointer-events-none flex flex-col gap-1.5">
         {isManager && workers.length > 0 && (
           <div className="pointer-events-auto self-start bg-white/95 backdrop-blur rounded-xl shadow-md px-2.5 py-1.5 border border-gray-200/80 flex items-center gap-1.5">
             <Users size={13} className="text-blue-600 shrink-0" />
@@ -657,145 +656,136 @@ export function MapView() {
           </div>
         )}
 
-        <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={() => { setFilter('all'); setShowOverdueMenu(false); }}
-              className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
-                filter === 'all'
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
-              }`}
-            >
-              Все <span>{points.length}</span>
-            </button>
-
-            <button
-              onClick={() => { setFilter(filter === 'not_working' ? 'all' : 'not_working'); setShowOverdueMenu(false); }}
-              className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
-                filter === 'not_working'
-                  ? 'bg-red-600 text-white border-red-600'
-                  : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${filter === 'not_working' ? 'bg-white' : 'bg-red-500'}`} />
-              Не раб. <span>{counts.notWorking}</span>
-            </button>
-
-            {/* Desktop: inline segmented pill (>40д | >30д | >20д) */}
-            <div
-              className="hidden md:inline-flex shrink-0 items-center bg-white/95 backdrop-blur rounded-full shadow-sm border border-gray-200/90 p-0.5 gap-0.5"
-              role="group"
-              aria-label="Фильтр по давности посещения"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-400 ml-2 mr-0.5 shrink-0" />
-              {(
-                [
-                  { key: 'overdue_40', days: 40, count: counts.overdue40 },
-                  { key: 'overdue_30', days: 30, count: counts.overdue30 },
-                  { key: 'overdue_20', days: 20, count: counts.overdue20 },
-                ] as const
-              ).map((item) => {
-                const active = filter === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    onClick={() => setFilter(active ? 'all' : item.key)}
-                    title={`Точки без посещения более ${item.days} дней`}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      active
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'text-gray-700 hover:bg-amber-50 hover:text-amber-700'
-                    }`}
-                  >
-                    <span>&gt;{item.days}д</span>
-                    <span className={`text-[11px] ${active ? 'text-amber-50' : 'text-gray-500'}`}>{item.count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Mobile: compact dropdown pill (zero horizontal scrolling) */}
-            <div className="relative md:hidden shrink-0">
-              {(() => {
-                const isOverdueActive = filter === 'overdue_40' || filter === 'overdue_30' || filter === 'overdue_20';
-                const activeDays = filter === 'overdue_20' ? 20 : filter === 'overdue_30' ? 30 : 40;
-                const activeCount = filter === 'overdue_20' ? counts.overdue20 : filter === 'overdue_30' ? counts.overdue30 : counts.overdue40;
-                return (
-                  <>
-                    <button
-                      onClick={() => setShowOverdueMenu((v) => !v)}
-                      title="Фильтр по давности посещения"
-                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
-                        isOverdueActive
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
-                      }`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${isOverdueActive ? 'bg-white' : 'bg-amber-400'}`} />
-                      <span>&gt;{activeDays}д</span>
-                      <span>{activeCount}</span>
-                      <ChevronDown size={13} className={`transition-transform ${showOverdueMenu ? 'rotate-180' : ''}`} />
-                    </button>
-
-                    {showOverdueMenu && (
-                      <>
-                        <div className="fixed inset-0 z-[550]" onClick={() => setShowOverdueMenu(false)} />
-                        <div className="absolute left-0 top-full mt-1.5 w-40 bg-white rounded-xl shadow-xl border border-gray-200 p-1 z-[600]">
-                          {(
-                            [
-                              { key: 'overdue_40', days: 40, count: counts.overdue40 },
-                              { key: 'overdue_30', days: 30, count: counts.overdue30 },
-                              { key: 'overdue_20', days: 20, count: counts.overdue20 },
-                            ] as const
-                          ).map((item) => {
-                            const active = filter === item.key;
-                            return (
-                              <button
-                                key={item.key}
-                                onClick={() => {
-                                  setFilter(active ? 'all' : item.key);
-                                  setShowOverdueMenu(false);
-                                }}
-                                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                                  active
-                                    ? 'bg-amber-500 text-white'
-                                    : 'text-gray-700 hover:bg-amber-50 hover:text-amber-700'
-                                }`}
-                              >
-                                <span className="flex items-center gap-1.5">
-                                  <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : 'bg-amber-400'}`} />
-                                  &gt;{item.days} дней
-                                </span>
-                                <span className={active ? 'text-amber-50' : 'text-gray-500'}>{item.count}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-            {counts.lowSupplies > 0 && (
+        <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-1.5">
+          {/* Row 1 on Mobile (left filters + Route on right); left cluster on Desktop */}
+          <div className="w-full md:w-auto flex items-center justify-between md:justify-start gap-1.5">
+            <div className="pointer-events-auto flex items-center gap-1.5">
               <button
-                onClick={() => { setFilter(filter === 'low_supplies' ? 'all' : 'low_supplies'); setShowOverdueMenu(false); }}
-                title="Остаток краски или плёнки ≤ 20%"
+                onClick={() => setFilter('all')}
                 className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
-                  filter === 'low_supplies'
-                    ? 'bg-orange-500 text-white border-orange-500'
+                  filter === 'all'
+                    ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
                 }`}
               >
-                <span className={`w-2 h-2 rounded-full ${filter === 'low_supplies' ? 'bg-white' : 'bg-orange-500'}`} />
-                Ленты <span>{counts.lowSupplies}</span>
+                Все <span>{points.length}</span>
               </button>
-            )}
+
+              <button
+                onClick={() => setFilter(filter === 'not_working' ? 'all' : 'not_working')}
+                className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+                  filter === 'not_working'
+                    ? 'bg-red-600 text-white border-red-600'
+                    : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${filter === 'not_working' ? 'bg-white' : 'bg-red-500'}`} />
+                Не раб. <span>{counts.notWorking}</span>
+              </button>
+
+              {/* Desktop inline position for overdue pill */}
+              <div
+                className="hidden md:inline-flex shrink-0 items-center bg-white/95 backdrop-blur rounded-full shadow-sm border border-gray-200/90 p-0.5 gap-0.5"
+                role="group"
+                aria-label="Фильтр по давности посещения"
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-400 ml-2 mr-0.5 shrink-0" />
+                {(
+                  [
+                    { key: 'overdue_40', days: 40, count: counts.overdue40 },
+                    { key: 'overdue_30', days: 30, count: counts.overdue30 },
+                    { key: 'overdue_20', days: 20, count: counts.overdue20 },
+                  ] as const
+                ).map((item) => {
+                  const active = filter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      onClick={() => setFilter(active ? 'all' : item.key)}
+                      title={`Точки без посещения более ${item.days} дней`}
+                      className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-amber-500 text-white shadow-xs'
+                          : 'text-gray-700 hover:bg-amber-50 hover:text-amber-700'
+                      }`}
+                    >
+                      <span>&gt;{item.days}д</span>
+                      <span className={`text-[11px] ${active ? 'text-amber-50' : 'text-gray-500'}`}>{item.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {counts.lowSupplies > 0 && (
+                <button
+                  onClick={() => setFilter(filter === 'low_supplies' ? 'all' : 'low_supplies')}
+                  title="Остаток краски или плёнки ≤ 20%"
+                  className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-sm border transition-colors cursor-pointer ${
+                    filter === 'low_supplies'
+                      ? 'bg-orange-500 text-white border-orange-500'
+                      : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${filter === 'low_supplies' ? 'bg-white' : 'bg-orange-500'}`} />
+                  Ленты <span>{counts.lowSupplies}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Mobile Row 1 right: Route button */}
+            <button
+              onClick={() => {
+                setRouteMode((prev) => {
+                  if (prev) setRouteIds([]);
+                  return !prev;
+                });
+              }}
+              className={`md:hidden pointer-events-auto shrink-0 px-2.5 py-1.5 rounded-full shadow-sm text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer border ${
+                routeMode
+                  ? 'bg-blue-600 text-white border-blue-700'
+                  : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
+              }`}
+              title="Выбрать несколько точек для маршрута в Яндекс Картах"
+            >
+              <RouteIcon size={13} />
+              {routeMode ? 'Отмена' : 'Маршрут'}
+            </button>
           </div>
 
-          {/* Route Mode Toggle Button: aligned on the exact same top row on Desktop, right-aligned below on Mobile */}
+          {/* Row 2 on Mobile: clean 1-tap segmented pill (>40д | >30д | >20д) */}
+          <div
+            className="md:hidden pointer-events-auto self-start inline-flex items-center bg-white/95 backdrop-blur rounded-full shadow-sm border border-gray-200/90 p-0.5 gap-0.5"
+            role="group"
+            aria-label="Фильтр по давности посещения"
+          >
+            <span className="w-2 h-2 rounded-full bg-amber-400 ml-2 mr-0.5 shrink-0" />
+            {(
+              [
+                { key: 'overdue_40', days: 40, count: counts.overdue40 },
+                { key: 'overdue_30', days: 30, count: counts.overdue30 },
+                { key: 'overdue_20', days: 20, count: counts.overdue20 },
+              ] as const
+            ).map((item) => {
+              const active = filter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setFilter(active ? 'all' : item.key)}
+                  title={`Точки без посещения более ${item.days} дней`}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-gray-700 hover:bg-amber-50 hover:text-amber-700'
+                  }`}
+                >
+                  <span>&gt;{item.days}д</span>
+                  <span className={`text-[11px] ${active ? 'text-amber-50' : 'text-gray-500'}`}>{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop Row 1 right: Route button */}
           <button
             onClick={() => {
               setRouteMode((prev) => {
@@ -803,7 +793,7 @@ export function MapView() {
                 return !prev;
               });
             }}
-            className={`pointer-events-auto self-end md:self-auto shrink-0 px-3 py-1.5 rounded-full shadow-sm text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+            className={`hidden md:flex pointer-events-auto shrink-0 px-3 py-1.5 rounded-full shadow-sm text-xs font-semibold items-center gap-1.5 transition-all cursor-pointer border ${
               routeMode
                 ? 'bg-blue-600 text-white border-blue-700'
                 : 'bg-white/95 text-gray-700 border-gray-200/90 hover:bg-gray-50'
