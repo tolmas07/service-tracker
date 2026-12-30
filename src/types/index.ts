@@ -131,7 +131,7 @@ export interface TripStats {
   avgSpeedKmh: number;
 }
 
-export const COST_PER_KM = 1000;
+export const COST_PER_KM = 1100;
 export const WORK_TYPES = [
   'Профилактика',
   'Замена комплектующих',

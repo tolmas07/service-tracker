@@ -574,8 +574,8 @@ export function ManualTripForm() {
     [filteredTrips]
   );
   const totalCompensation = useMemo(
-    () => filteredTrips.reduce((s, t) => s + (t.compensation_uzs || 0), 0),
-    [filteredTrips]
+    () => Math.round(totalKm * COST_PER_KM),
+    [totalKm]
   );
 
   const monthLabel = useMemo(() => {
@@ -1258,7 +1258,7 @@ export function ManualTripForm() {
                                   <Ruler size={11} /> {km} км
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700">
-                                  {(trip.compensation_uzs || 0).toLocaleString('ru-RU')} сум
+                                  {Math.round(((trip.total_distance_m || 0) / 1000) * COST_PER_KM).toLocaleString('ru-RU')} сум
                                 </span>
                               </div>
                             </div>

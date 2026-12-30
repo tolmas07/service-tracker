@@ -507,7 +507,7 @@ export async function buildTripsExcelWorkbook(params: {
 
   // Exact sum of leg km so Row 2 KPI and Footer =SUM(M5:M...) ALWAYS match to 0.0 km
   const totalKm = Number(allLegs.reduce((s, l) => s + l.km, 0).toFixed(1));
-  const totalComp = Math.round(sortedTrips.reduce((s, t) => s + (Number(t.compensation_uzs) || 0), 0));
+  const totalComp = Math.round(totalKm * COST_PER_KM);
 
   // Column widths matching all 13 columns of Yangi_safarlar_muallif.xlsx
   ws.columns = [

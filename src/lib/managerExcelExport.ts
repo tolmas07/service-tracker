@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import type { Point, Trip } from '../types';
+import { COST_PER_KM, type Point, type Trip } from '../types';
 
 const STATUS_LABELS: Record<string, string> = {
   working: 'Работает',
@@ -175,8 +175,9 @@ export async function buildManagerTeamTripsWorkbook(
     const name = t.worker?.full_name || 'Неизвестный';
     const cur = byWorker.get(key) || { name, count: 0, km: 0, comp: 0 };
     cur.count += 1;
-    cur.km = Number((cur.km + Number(((t.total_distance_m || 0) / 1000).toFixed(1))).toFixed(1));
-    cur.comp += Math.round(Number(t.compensation_uzs) || 0);
+    const tripKm = Number(((t.total_distance_m || 0) / 1000).toFixed(1));
+    cur.km = Number((cur.km + tripKm).toFixed(1));
+    cur.comp += Math.round(tripKm * COST_PER_KM);
     byWorker.set(key, cur);
   }
 
@@ -240,13 +241,14 @@ export async function buildManagerTeamTripsWorkbook(
       : t.route_meta?.returnHome === false
       ? 'Без возврата'
       : 'Дом';
+    const tripKm = Number(((t.total_distance_m || 0) / 1000).toFixed(1));
     const r = wsDet.addRow([
       idx + 1,
       format(new Date(t.started_at), 'dd.MM.yyyy HH:mm'),
       t.worker?.full_name || 'Неизвестный',
       `${startLabel} → ${endLabel}`,
-      Number(((t.total_distance_m || 0) / 1000).toFixed(1)),
-      Math.round(Number(t.compensation_uzs) || 0),
+      tripKm,
+      Math.round(tripKm * COST_PER_KM),
     ]);
     styleDataRow(r, idx % 2 === 1);
     r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };

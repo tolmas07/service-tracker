@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { MapContainer, TileLayer, Marker, Polyline } from 'react-leaflet';
 import L from 'leaflet';
-import type { Point, Trip, TripPoint } from '../../types';
+import { COST_PER_KM, type Point, type Trip, type TripPoint } from '../../types';
 import { format, startOfMonth, subDays, subMonths } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import {
@@ -294,7 +294,7 @@ export function ManagerDashboard() {
     const online = scopedPoints.filter((p) => isPointOnline(p.last_seen)).length;
     const updatedApp = scopedPoints.filter((p) => p.app_version === LATEST_PERSO_VERSION).length;
     const totalKm = filteredTrips.reduce((s, t) => s + (t.total_distance_m || 0) / 1000, 0);
-    const totalComp = filteredTrips.reduce((s, t) => s + (t.compensation_uzs || 0), 0);
+    const totalComp = Math.round(totalKm * COST_PER_KM);
     const cards30d = scopedPoints.reduce((s, p) => s + (printSummary[p.id]?.last30d || 0), 0);
     return { totalPoints, working, notWorking, readyPct, online, updatedApp, totalKm, totalComp, cards30d };
   }, [scopedPoints, filteredTrips, printSummary]);
@@ -321,7 +321,7 @@ export function ManagerDashboard() {
       const wVisits = allVisits.filter((v) => v.worker_id === w.id && inDateRange(v.visited_at)).length;
       const wTrips = allTrips.filter((t) => t.worker_id === w.id && inDateRange(t.started_at));
       const km = wTrips.reduce((s, t) => s + (t.total_distance_m || 0) / 1000, 0);
-      const comp = wTrips.reduce((s, t) => s + (t.compensation_uzs || 0), 0);
+      const comp = Math.round(km * COST_PER_KM);
       const cards30d = wPoints.reduce((s, p) => s + (printSummary[p.id]?.last30d || 0), 0);
       return {
         ...w,
@@ -1077,7 +1077,7 @@ function TripList({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500 ml-8">
                   <span>{format(new Date(trip.started_at), 'dd MMM yyyy, HH:mm', { locale: ru })}</span>
                   <span className="text-blue-600 font-semibold">{((trip.total_distance_m || 0) / 1000).toFixed(1)} км</span>
-                  <span className="text-emerald-600 font-semibold">{(trip.compensation_uzs || 0).toLocaleString()} сум</span>
+                  <span className="text-emerald-600 font-semibold">{Math.round(((trip.total_distance_m || 0) / 1000) * COST_PER_KM).toLocaleString()} сум</span>
                 </div>
               </div>
               {expandedTrip === trip.id ? (
